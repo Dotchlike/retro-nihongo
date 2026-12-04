@@ -2,7 +2,7 @@
 import json, re, shutil, hashlib, os
 from PIL import Image, ImageDraw
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-OUT = os.path.join(ROOT, 'web')
+OUT = os.path.dirname(ROOT)  # repo root = published site
 src = open(os.path.join(ROOT, 'index.html'), encoding='utf-8').read()
 os.makedirs(os.path.join(OUT, 'packs'), exist_ok=True)
 shutil.copy(os.path.join(ROOT, 'packs/p1.json'), os.path.join(OUT, 'packs/p1.json'))
@@ -40,10 +40,10 @@ head = '''<link rel="manifest" href="manifest.webmanifest">
 <meta name="theme-color" content="#a9ad9c">
 </head>'''
 page = src.replace('</head>', head, 1)
-banner = '''<div id="upd" hidden style="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(74px + env(safe-area-inset-bottom));z-index:40;display:flex;gap:10px;align-items:center;background:var(--pan);color:var(--ink);border:3px solid var(--edge);border-radius:8px;padding:8px 12px;font:14px 'Noto Sans KR';box-shadow:0 0 0 3px var(--out);white-space:nowrap">새 버전이 있어요 <button class="sm pri" id="updB">업데이트</button></div>
+banner = '''<div id="upd" hidden style="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(74px + env(safe-area-inset-bottom));z-index:40;display:none;gap:10px;align-items:center;background:var(--pan);color:var(--ink);border:3px solid var(--edge);border-radius:8px;padding:8px 12px;font:14px 'Noto Sans KR';box-shadow:0 0 0 3px var(--out);white-space:nowrap">새 버전이 있어요 <button class="sm pri" id="updB">업데이트</button></div>
 <script>
 {if('serviceWorker' in navigator){let ref=false;navigator.serviceWorker.addEventListener('controllerchange',()=>{if(!ref){ref=true;location.reload()}});
-navigator.serviceWorker.register('sw.js').then(reg=>{const show=w=>{const u=document.getElementById('upd');u.hidden=false;document.getElementById('updB').onclick=()=>w.postMessage('skip')};
+navigator.serviceWorker.register('sw.js').then(reg=>{const show=w=>{const u=document.getElementById('upd');u.style.display='flex';document.getElementById('updB').onclick=()=>{u.style.display='none';if(w.state=='redundant'||w.state=='activated')location.reload();else w.postMessage('skip')}};
 if(reg.waiting&&navigator.serviceWorker.controller)show(reg.waiting);
 reg.addEventListener('updatefound',()=>{const w=reg.installing;w&&w.addEventListener('statechange',()=>{if(w.state=='installed'&&navigator.serviceWorker.controller)show(w)})});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)reg.update()})}).catch(()=>{})}}
