@@ -1,0 +1,1 @@
+{"name": "고전게임 일본어", "short_name": "게임일본어", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#a9ad9c", "theme_color": "#a9ad9c", "icons": [{"src": "icon-192.png", "sizes": "192x192", "type": "image/png"}, {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}]}
