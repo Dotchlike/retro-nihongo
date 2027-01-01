@@ -52,7 +52,11 @@ const PLUME = [
 const ponytail = t => { const r = t.replace(/K/g, 'A').split(' '); r[4] = r[4].slice(0, 8) + 'BB' + r[4].slice(10); return r.join(' '); };
 const KBODY = `......LLLLLL.... .....LMNODONL... ....LPMMMMMMML.. ....LPMLMLMLML.. ....LPMLMLMLML.. ....LPMNMNMNML.. ...LLLLLLLLLLL.. ..LNLPMNODONMLL. ..LMLPMMMMMMMLL. ..LL.LLLLLLLLLL. .....LP....LP...`;
 const ABODY = `......AAAAAA.... .....AAAACAAA... ...AAAAACCCAAAA. ....AAACDCCDAA.. ....ACCCECCECA.. ....AACFCCCCFA.. ....GGBBBBBBBG.. ...GCGBHCCCHBCG. ...GIGBJJJJJBIG. ...GGICBBBBICGG. .....JG....JG...`;
+// 불꽃 술사: 깃털 실루엣을 불꽃색으로 칠한다
+const blaze = t => { const r = t.split(' '), g = (x, y) => r[y] && r[y][x] == 'K'; return r.map((q, y) => [...q].map((c, x) => c != 'K' ? '.' : y && x > 6 && g(x - 1, y) && g(x + 1, y) && g(x, y - 1) ? 'A' : x > 5 && g(x - 1, y) && g(x + 1, y) ? 'T' : x > 3 ? 'S' : 'Q').join('')).join(' '); };
+const PBODY = `......STTTTS.... .....STAATTTS... ....QSTTIITTSS.. ....QSTIDIIDSS.. ....SIIIRIIRIS.. ....SSIFIIIIFS.. ....XXZZZZZZZX.. ...XIXZTZZZTZIX. ...XWXZZTTTZZWX. ...XXZZZZZZZZXX. .....VU....VU...`;
 const HERO = {
+  pyro: { fr: PLUME.map(p => S(blaze(p) + ' ' + PBODY)), neck: 11, feet: [5, 11] },
   knight: { fr: PLUME.map(p => S(p + ' ' + KBODY)), neck: 11, feet: [5, 11] },
   archer: { fr: PLUME.map(p => S(ponytail(p) + ' ' + ABODY)), neck: 11, feet: [5, 11] }
 };
@@ -80,6 +84,11 @@ const PROP = {
   arrow: S(`N.........L.. NNUUUUUUUUOOL N.........L..`), arrowC: S(`..A......bbb. bAAbbbbbbbDDDD ..A......bbb.`),
   arrowUp: S(`......LOO .....LOOL ......UOL .....U... ....U.... ...U..... NNU...... .NN...... .N.......`), arrowDn: S(`N.N .N. .U. .U. .U. .U. .U. .U. LOL .O.`),
   fire: [S(`...SS... ..STTS.. .STAATS. .SAAAAS. .SAAATS. ..STTS.. ...SS...`), S(`..QSS... .SSTTSQ. .STAATS. QSAAATS. .STAATS. .QSTTSS. ...SSQ..`)],
+  // 적의 탄은 술사의 불과 헷갈리지 않게 어두운 테두리와 다른 색을 쓴다
+  dark: [S(`..LLLL.. .LXXXXL. LXYYYYXL LXYDDYXL LXYDDYXL LXYYYYXL .LXXXXL. ..LLLL..`), S(`.L.LL.L. .LXYYXL. LXYYYYXL LYYDDYYL LYYDDYYL LXYYYYXL .LXYYXL. .L.LL.L.`)],
+  drake: [S(`..LLLL.. .LRRRRL. LRQQQQRL LRQFFQRL LRQFFQRL LRQQQQRL .LRRRRL. ..LLLL..`), S(`.L.LL.L. .LRQQRL. LRQQQQRL LQQFFQQL LQQFFQQL LRQQQQRL .LRQQRL. .L.LL.L.`)],
+  bolt: [S(`.Q.SSS... Q.SSTTTS. .QSTAADAS QSSTAADAS .QSSTTTS. ..Q.SSS..`), S(`Q..SSS... .QSSTTTS. QSSTAADAS .QSTAADAS Q.SSTTTS. ...SSSQ..`)],
+  wisp: [S(`..Q .SQ QSS STS STS .A.`), S(`.Q. QS. QSQ STS STS .A.`), S(`.Q. .SQ QSQ STS STS .A.`)],
   flame: [S(`....Q.... ...QQ.... ...QSQ... ..QSSQ.Q. .QSTSSQQ. .QSTTTSQ. QSTAATSSQ QSTAAATSQ .QSTATSQ.`), S(`......Q.. .Q...QQ.. .QQ.QSQ.. ..QQSSQ.. .QSSTSQ.. QSTTTSSQ. QSTAATTSQ QSTAAATSQ .QSTATSQ.`)],
   skull: S(`.OOOOO. OODDDOO ODLDLDO OOLDLOO .OOLOO. .OLOLO.`),
   torch: [S(`....Q... ...QS... ..QSSQ.. ..STTS.. .STAATS. .STAATS. ..STTS.. .LUUUUL. ..LWUL.. ..LWUL.. ...LL...`), S(`...Q.... ...SQ.Q. ..QSSQ.. .QSTTS.. .STAATS. .STAATS. ..STTS.. .LUUUUL. ..LWUL.. ..LWUL.. ...LL...`)]

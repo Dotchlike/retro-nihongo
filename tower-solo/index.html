@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>나선의 탑: 홀로</title>
+<meta name="claude:search" content="기사, 궁수, 불꽃 술사 중 한 명을 골라 혼자 원형 탑의 나선계단을 오르며 싸우는 8비트 도트 액션 게임. 256x240 해상도, 탑이 실제로 회전하는 배경, 적과 만나면 멈추는 벨트스크롤 진행, 마지막에는 붉은 용과 싸운다. 키보드, 게임패드, 터치로 혼자 하는 1인 플레이. Pixel art spiral tower beat 'em up.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Gothic+A1:wght@500;800&display=swap');
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:#7d1a2b;color:#f3dfae;font:500 15px/1.5 'Gothic A1','Apple SD Gothic Neo','Noto Sans KR',sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-tap-highlight-color:transparent}
+#app{height:100dvh;display:grid;grid-template-rows:minmax(0,1fr) auto;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
+#stage{position:relative;background:#0b0912;margin:12px 12px 0;border-radius:6px;overflow:hidden}
+#screen{position:absolute;image-rendering:pixelated;image-rendering:crisp-edges;image-rendering:pixelated;touch-action:none}
+#bar{display:flex;flex-wrap:wrap;gap:6px 22px;align-items:center;justify-content:center;padding:10px 14px}
+#bar p{margin:0}
+kbd{font:800 13px/1 inherit;font-family:inherit;background:#f3dfae;color:#4c0d19;border-radius:4px;padding:3px 7px;margin-right:4px}
+button{font:800 14px/1 inherit;font-family:inherit;color:#4c0d19;background:#e3b95a;border:0;border-radius:22px;min-height:44px;padding:0 18px;touch-action:none;cursor:pointer}
+button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#pads{display:none}
+@media (pointer:coarse){
+  #bar .key{display:none}#bar{padding:8px 12px 0}
+  #pads{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 18px 22px}
+  #app{grid-template-rows:auto auto 1fr}
+  #stage{margin:0;border-radius:0;height:min(100vw*240/256 + 4px,62dvh)}
+  #pad{width:150px;height:150px;flex:none;position:relative;touch-action:none}
+  #pad i{position:absolute;background:#1a1016;border-radius:8px}
+  #pad i:nth-child(1){left:0;right:0;top:50px;bottom:50px}#pad i:nth-child(2){top:0;bottom:0;left:50px;right:50px}
+  #pad b{position:absolute;width:0;height:0;border:11px solid transparent}
+  #pad .l{left:4px;top:64px;border-right-color:#8d6d50}#pad .r{right:4px;top:64px;border-left-color:#8d6d50}#pad .u{top:4px;left:64px;border-bottom-color:#8d6d50}#pad .d{bottom:4px;left:64px;border-top-color:#8d6d50}
+  #pad[data-on*=l] .l{border-right-color:#ffe28a}#pad[data-on*=r] .r{border-left-color:#ffe28a}#pad[data-on*=u] .u{border-bottom-color:#ffe28a}#pad[data-on*=d] .d{border-top-color:#ffe28a}
+  #btns{display:grid;grid-template-columns:76px 76px;gap:10px}
+  #btns button{height:70px;border-radius:50%;padding:0;font-size:15px;background:#1a1016;color:#f3dfae}
+  #btns [data-k=a]{background:#e3b95a;color:#4c0d19}
+  #btns .on{transform:translateY(2px);filter:brightness(1.35)}
+}
+@media (pointer:coarse) and (orientation:landscape){
+  #app{display:block;position:relative}
+  #stage{height:100%;margin:0 150px 0 170px}
+  #bar{position:absolute;left:0;top:env(safe-area-inset-top);width:168px;padding:8px;gap:6px}#bar button{padding:0 10px;font-size:13px}
+  #pads{position:absolute;inset:auto 0 0;padding:0 10px 14px;pointer-events:none;align-items:flex-end}#pads>*{pointer-events:auto}
+  #btns{grid-template-columns:62px 62px;gap:8px}#btns button{height:60px;font-size:14px}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage"><canvas id="screen" width="256" height="240" aria-label="게임 화면"></canvas></div>
+  <div id="bar">
+    <p class="key"><kbd>방향키</kbd>이동</p><p class="key"><kbd>Z</kbd>공격</p><p class="key"><kbd>X</kbd>점프</p><p class="key"><kbd>C</kbd>필살기</p><p class="key"><kbd>V</kbd>구르기</p><p class="key"><kbd>↓</kbd>방어·발차기·화염</p>
+    <button id="start">시작·정지</button><button id="mute">소리 끄기</button>
+  </div>
+  <div id="pads">
+    <div id="pad" role="group" aria-label="방향 패드"><i></i><i></i><b class="l"></b><b class="r"></b><b class="u"></b><b class="d"></b></div>
+    <div id="btns"><button data-k="s">필살기</button><button data-k="w">구르기</button><button data-k="b">점프</button><button data-k="a">공격</button></div>
+  </div>
+</div>
+<script>window.SOLO = true;</script>
+<script src="../tower/font.js"></script>
+<script src="../tower/art.js"></script>
+<script src="../tower/audio.js"></script>
+<script src="../tower/game.js"></script>
+</body>
+</html>

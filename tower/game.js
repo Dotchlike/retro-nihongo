@@ -1,4 +1,6 @@
 'use strict';
+// SOLO: tower-solo/index.html이 켠다. 한 명만 골라 혼자 오르는 버전
+const SOLO = !!window.SOLO;
 /* ===== 원통 탑과 나선계단 투영 =====
    s = 계단을 따라 잰 거리(px), a = 발판에서 뜬 높이. 각도 = s / RW.
    카메라 각도만큼 돌린 뒤 x = R·sinθ, 앞뒤 깊이는 K만큼 눌러 y에 더한다. */
@@ -89,8 +91,8 @@ function drawStairs(back) {
 }
 
 /* ===== 상태 ===== */
-let mode = 'title', mt = 0, menu = 0, two = false, ctl = 0, score = 0, best = 0, enc = 0, fight = null, wave = 0, goT = 0, fade = 0, stop = 0, paused = false, shownFoe = null, shownT = 0, banner = null, credits = 0, playT = 0, rockI = 0, nearGate = 0;
-try { best = +localStorage.getItem('tower-best') || 0; } catch (e) { }
+let mode = 'title', mt = 0, menu = 0, two = false, ctl = 0, ctl2 = -1, score = 0, best = 0, enc = 0, fight = null, wave = 0, goT = 0, fade = 0, stop = 0, paused = false, shownFoe = null, shownT = 0, banner = null, credits = 0, playT = 0, rockI = 0, nearGate = 0;
+try { best = +localStorage.getItem(SOLO ? 'tower-solo-best' : 'tower-best') || 0; } catch (e) { }
 let heroes = [], foes = [], shots = [], fx = [], items = [], boss = null;
 const ROCKS = [650, 980, 1300, 1620, 1690, 1960, 2030, 2290, 2350];
 const ENC = [
@@ -103,6 +105,7 @@ const ENC = [
   { s: 2140, w: [['ogre', 'bones'], ['mage', 'goblin', 'goblin'], ['ogre', 'bat', 'bat']] },
   { s: BOSS_S, boss: 1 }
 ];
+if (SOLO) for (const e of ENC) if (e.w) e.w = e.w.map(w => w.slice(0, 2));
 const FT = {
   goblin: { n: '고블린', hp: 10, sp: .72, rg: 22, wind: 24, rec: 34, dmg: 1, w: 7, h: 15, sc: 100, wp: 'club' },
   bones: { n: '해골 검사', hp: 18, sp: .52, rg: 26, wind: 26, rec: 40, dmg: 1, w: 7, h: 15, sc: 200, wp: 'sabre' },
@@ -110,14 +113,16 @@ const FT = {
   bat: { n: '흡혈박쥐', hp: 4, sp: .9, rg: 60, wind: 20, rec: 40, dmg: 1, w: 7, h: 9, sc: 150 },
   ogre: { n: '오우거', hp: 74, sp: .42, rg: 38, wind: 44, rec: 60, dmg: 2, w: 10, h: 23, sc: 1000, wp: 'maul' }
 };
-const HN = { knight: '기사', archer: '궁수' }, MAXHP = 8;
+if (!SOLO) for (const k in FT) FT[k].hp = Math.round(FT[k].hp * 1.35); // 셋이 함께 싸우는 만큼 적도 튼튼하게
+const HN = { knight: '기사', archer: '궁수', pyro: '술사' }, TEAM = ['knight', 'archer', 'pyro'], MAXHP = SOLO ? 12 : 8;
+const human = h => h == heroes[ctl] || two && h == heroes[ctl2];
 function mkHero(k, s) { return { k, s, a: 0, va: 0, vs: 0, f: 1, st: 'walk', t: 0, hp: MAXHP, sp: 50, inv: 0, walk: 0, moving: 0, combo: 0, chg: 0, hits: null, buf: 0, ai: { t: 0 }, down: 0 }; }
 function addFx(o) { fx.push(Object.assign({ t: 0, vs: 0, va: 0, g: 0 }, o)); }
 function burst(s, a, n, cs, v = 1.6) { for (let i = 0; i < n; i++) addFx({ k: 'dot', s, a, vs: rnd(-v, v), va: rnd(-v * .3, v * 1.3), g: .09, life: rnd(12, 30), c: pick(cs) }); }
 function say(s, a, txt, c = CI.D) { addFx({ k: 'txt', s, a, va: .4, life: 40, txt, c }); }
 function spawn(k, side, i = 0) { const d = FT[k], f = { k, d, s: cam.s + side * (196 + i * 26), a: k == 'bat' ? rnd(38, 56) : 0, va: 0, vs: 0, f: -side, st: 'walk', t: 0, hp: d.hp, cd: rnd(30, 90), flash: 0, walk: rnd(0, 40) | 0, ph: rnd(0, 6), tgt: null }; foes.push(f); return f; }
 function pots() { items = items.filter(i => i.k != 'pot'); for (let i = 0; i < ENC.length; i++) { const b = i ? ENC[i - 1].s : 0, m = (b + ENC[i].s) / 2; if (ENC[i].s >= cam.s) items.push({ k: 'pot', s: m - 40, a: 0, va: 0, c: pick(['apple', 'coin']) }, { k: 'pot', s: m + 60, a: 0, va: 0, c: i == ENC.length - 1 ? 'meat' : pick(['meat', 'potion', 'apple']) }); } }
-function newGame() { mode = 'play'; mt = 0; ctl = 0; score = 0; enc = 0; fight = null; credits = 0; playT = 0; rockI = 0; cam.s = 0; cam.h = 0; heroes = [mkHero('knight', -74), mkHero('archer', -96)]; foes = []; shots = []; fx = []; items = []; boss = null; pots(); goT = 150; fade = 30; nearGate = 0; banner = { t: 0, a: '제1막', b: '달을 찌르는 탑' }; Snd.music('climb'); }
+function newGame() { mode = 'play'; mt = 0; ctl = 0; ctl2 = two ? 1 : -1; score = 0; enc = 0; fight = null; credits = 0; playT = 0; rockI = 0; cam.s = 0; cam.h = 0; heroes = (SOLO ? [TEAM[menu]] : TEAM).map((k, i) => mkHero(k, -62 - i * 18)); foes = []; shots = []; fx = []; items = []; boss = null; pots(); goT = 150; fade = 30; nearGate = 0; banner = { t: 0, a: '제1막', b: '달을 찌르는 탑' }; Snd.music('climb'); }
 function retry() { credits++; score = 0; foes = []; shots = []; fx = []; boss = null; fight = null; heroes.forEach((h, i) => Object.assign(h, mkHero(h.k, cam.s - 20 - i * 24))); mode = 'play'; mt = 0; fade = 30; Snd.music('climb'); }
 
 /* ===== 전투 판정 ===== */
@@ -145,7 +150,7 @@ function hurtHero(h, dmg, dir, o = {}) {
   if (h.inv > 0 || h.st == 'dead' || h.st == 'roll' || h.st == 'special' || mode != 'play') return false;
   if (h.st == 'guard' && h.f == -dir) { h.vs = dir * 1.6; Snd.play('guard'); spark(h.s + h.f * 10, 9); h.sp = Math.min(100, h.sp + 5); return 'guard'; }
   h.hp -= dmg; h.inv = 70; h.vs = dir * 1.9; h.va = 1.5; h.st = 'hurt'; h.t = 0; h.chg = 0; Snd.play('hurt'); burst(h.s, 9, 6, [CI.Q, CI.D]); cam.shake = Math.max(cam.shake, 4);
-  if (h.hp <= 0) { h.hp = 0; h.st = 'dead'; h.t = 0; h.va = 2.6; const o2 = heroes.find(x => x != h && x.st != 'dead'); if (o2 && !two && heroes[ctl] == h) { ctl = 1 - ctl; say(o2.s, 26, '교대!', CI.A); } if (!o2) { mode = 'over'; mt = 0; Snd.music(null); } }
+  if (h.hp <= 0) { h.hp = 0; h.st = 'dead'; h.t = 0; h.va = 2.6; const o2 = heroes.find(x => x != h && x.st != 'dead'), free = heroes.findIndex(x => x.st != 'dead' && !human(x)); if (free >= 0 && human(h)) { if (heroes[ctl] == h) ctl = free; else ctl2 = free; say(heroes[free].s, 26, '교대!', CI.A); } if (!o2) { mode = 'over'; mt = 0; Snd.music(null); } }
   return true;
 }
 const alive = () => heroes.filter(h => h.st != 'dead');
@@ -168,10 +173,11 @@ function updHero(h, i) {
     const d = (i.r ? 1 : 0) - (i.l ? 1 : 0);
     if (d) { h.f = d; h.s += d * (h.k == 'knight' ? 1.12 : 1.25); h.moving = 1; h.walk++; }
     if (i.bP && ground) { h.va = 3.15; h.a = .1; Snd.play('jump'); }
-    if (i.sP && ground) { if (h.sp >= 50) { h.sp -= 50; h.st = 'special'; h.t = 0; h.hits = new Set(); Snd.play('special'); } else if (h == heroes[ctl] || two) { say(h.s, 24, '기력 부족', CI.b); } }
-    else if (i.dP && ground && h.k == 'archer') { h.st = 'roll'; h.t = 0; h.vs = -h.f * 2.9; if (d) h.vs = d * 2.9; Snd.play('roll'); }
+    if (i.sP && ground) { if (h.sp >= 50) { h.sp -= 50; h.st = 'special'; h.t = 0; h.hits = new Set(); Snd.play('special'); } else if (human(h)) { say(h.s, 24, '기력 부족', CI.b); } }
+    else if (SOLO && i.wP && ground || !SOLO && i.dP && ground && h.k == 'archer') { h.st = 'roll'; h.t = 0; h.vs = -h.f * 2.9; if (d) h.vs = d * 2.9; Snd.play('roll'); }
+    else if (i.dP && ground && h.k != 'knight') { h.st = h.k == 'pyro' ? 'burst' : 'kick'; h.t = 0; h.hits = new Set(); Snd.play(h.k == 'pyro' ? 'fire' : 'swing'); }
     else if (i.d && ground && h.k == 'knight') { h.st = 'guard'; h.t = 0; }
-    else if (h.buf) { h.buf = 0; h.t = 0; h.up = i.u; h.chg = 0; h.hits = new Set(); if (h.k == 'knight') { h.st = 'atk'; h.combo = 0; Snd.play('swing'); } else h.st = 'bow'; }
+    else if (h.buf) { h.buf = 0; h.t = 0; h.up = i.u; h.chg = 0; h.hits = new Set(); if (h.k == 'knight') { h.st = 'atk'; h.combo = 0; Snd.play('swing'); } else h.st = h.k == 'pyro' ? 'cast' : 'bow'; }
   } else if (h.st == 'atk') {
     const m = SW[h.combo], t = h.t;
     if (t == 3 && ground) h.vs = h.f * (h.combo == 2 ? 2.2 : 1.2); if (h.combo == 2 && t == 3 && ground) { h.va = 1.7; h.a = .1; }
@@ -184,10 +190,18 @@ function updHero(h, i) {
     if (i.a || h.t < 8) { h.chg = h.t; if (h.t == 38) Snd.play('charge'); if (h.t > 38 && T % 4 == 0) addFx({ k: 'dot', s: h.s + rnd(-9, 9), a: h.a + rnd(2, 16), va: .5, life: 12, c: CI.b }); }
     else { const big = h.chg >= 38, u = h.up ? .707 : 0; shots.push({ k: 'arrow', own: h, s: h.s + h.f * 9, a: h.a + 6 + (u ? 5 : 0), vs: h.f * (big ? 5 : 3.9) * (u || 1), va: u * (big ? 5 : 3.9), dmg: big ? 8 : 2.5, pierce: big, life: 60, up: h.up, hits: new Set() }); Snd.play('bow'); h.st = 'loose'; h.t = 0; }
   } else if (h.st == 'loose') { if (h.t > (h.chg >= 38 ? 14 : 7)) h.st = 'walk'; }
+  else if (h.st == 'cast') {
+    const d = (i.r ? 1 : 0) - (i.l ? 1 : 0); h.up = i.u; if (d) { h.f = d; if (!ground) h.s += d; }
+    if (i.a || h.t < 11) { h.chg = h.t; if (h.t == 46) Snd.play('charge'); }
+    else { const big = h.chg >= 46, u = h.up ? .707 : 0, v = big ? 2.5 : 3.1; shots.push({ k: big ? 'orb' : 'bolt', own: h, s: h.s + h.f * 11, a: h.a + (big ? 11 : 8) + (u ? 5 : 0), vs: h.f * v * (u || 1), va: u * v, dmg: big ? 11 : 3, boom: big ? 27 : 9, life: big ? 62 : 32, hits: new Set() }); Snd.play('fire'); h.st = 'casted'; h.t = 0; }
+  } else if (h.st == 'casted') { if (h.t > (h.chg >= 46 ? 18 : 10)) h.st = 'walk'; }
+  else if (h.st == 'burst') { if (h.t > 5 && h.t < 16) area(h, h.s - 32, h.s + 32, h.a - 6, h.a + 24, 3, { both: 1, heavy: 1 }); if (h.t > 36) h.st = 'walk'; }
+  else if (h.st == 'kick') { if (h.t > 4 && h.t < 11) area(h, h.f > 0 ? h.s - 4 : h.s - 24, h.f > 0 ? h.s + 24 : h.s + 4, h.a - 6, h.a + 18, 2.5, { heavy: 1 }); if (h.t > 22) h.st = 'walk'; }
   else if (h.st == 'guard') { if (i.l) h.f = -1; if (i.r) h.f = 1; if (!i.d) h.st = 'walk'; if (h.buf) { h.buf = 0; h.st = 'atk'; h.combo = 1; h.t = 0; h.hits = new Set(); Snd.play('swing'); } }
   else if (h.st == 'roll') { h.vs *= .97; if (h.t > 20) h.st = 'walk'; }
   else if (h.st == 'special') {
     if (h.k == 'knight') { const d = (i.r ? 1 : 0) - (i.l ? 1 : 0); h.s += d * .9; if (h.t % 12 == 1) { h.hits = new Set(); Snd.play('swing'); } area(h, h.s - 46, h.s + 46, h.a - 6, h.a + 24, 3.5, { both: 1, heavy: h.t > 58 }); if (h.t > 66) h.st = 'walk'; }
+    else if (h.k == 'pyro') { if (h.t >= 16 && h.t < 70 && h.t % 9 == 7) { const l = targets().filter(f => Math.abs(f.s - cam.s) < 112), q = l.length && Math.random() < .75 ? pick(l).s : boss && boss.hittable() ? boss.s + rnd(-14, 14) : cam.s + rnd(-85, 85); shots.push({ k: 'meteor', own: h, s: q - h.f * 62, a: 128, vs: h.f * 2.1, va: -4.1, dmg: 7, boom: 24, life: 60, hits: new Set() }); Snd.play('fire'); } if (h.t > 76) h.st = 'walk'; }
     else { if (h.t >= 16 && h.t < 70 && h.t % 3 == 0) { const l = targets(), q = l.length && Math.random() < .65 ? pick(l).s : boss && boss.hittable() ? boss.s + rnd(-24, 18) : cam.s + rnd(-90, 90); shots.push({ k: 'rain', own: h, s: q + rnd(-14, 14), a: 150, vs: 0, va: -5, dmg: 3, life: 60, hits: new Set() }); if (h.t % 6 == 0) Snd.play('bow'); } if (h.t > 74) h.st = 'walk'; }
   } else if (h.st == 'hurt') { if (h.t > 22 && ground) h.st = 'walk'; }
   else if (h.st == 'dead') { if (h.t < 60 && h.t > 20) h.vs *= .8; }
@@ -203,12 +217,17 @@ function aiInput(h, lead) {
   const rock = shots.find(q => q.k == 'rock' && Math.abs(q.s - h.s) < 34 && (q.s - h.s) * q.vs < 0); if (rock) { if (h.k == 'knight') { h.f = sgn(rock.s - h.s); i.aP = i.a = 1; } else i.bP = 1; return i; }
   let l = targets().filter(f => Math.abs(f.s - cam.s) < 125).map(f => ({ s: f.s, a: f.a, f })); if (boss && boss.hittable()) l.push(...boss.boxes().map(b => ({ s: b.s, a: b.a - 6, b })));
   const t = nearest(h.s, l);
-  if (!t) { const d = lead.s - lead.f * 24 - h.s; if (h.st == 'bow') return i; if (Math.abs(d) > (m.mv ? 5 : 20)) { m.mv = 1; go(d); } else { m.mv = 0; if (h.f != lead.f && h.st == 'walk') h.f = lead.f; } return i; }
+  if (!t) { const d = lead.s - lead.f * 24 * (1 + heroes.filter(x => !human(x)).indexOf(h)) - h.s; if (h.st == 'bow' || h.st == 'cast') return i; if (Math.abs(d) > (m.mv ? 5 : 20)) { m.mv = 1; go(d); } else { m.mv = 0; if (h.f != lead.f && h.st == 'walk') h.f = lead.f; } return i; }
   const d = t.s - h.s, ad = Math.abs(d), danger = foes.some(f => f.st == 'wind' && f.k != 'mage' && Math.abs(f.s - h.s) < f.d.rg + 10 && f.t > f.d.wind - 14) || shots.some(q => q.bad && Math.abs(q.s - h.s) < 24 && (q.s - h.s) * q.vs < 0);
   if (h.k == 'knight') {
     if (danger && m.t % 40 < 26) { i.d = 1; if (h.st == 'walk') h.f = sgn(d); return i; }
     if (h.sp >= 50 && l.filter(q => Math.abs(q.s - h.s) < 44 && q.a < 20).length > 2) { i.sP = 1; return i; }
     if (ad > 30) go(d); else if (h.f != sgn(d) && h.st == 'walk') go(d); else if (t.a < 40 && m.t % 20 == 0 && m.t % 190 < 110) i.aP = i.a = 1;
+  } else if (h.k == 'pyro') {
+    if (h.st == 'cast') { i.u = t.a > 24 && ad < 60; if (h.t < (m.hold || 11)) i.a = 1; return i; }
+    if (danger && ad < 34 && m.t % 50 < 20) { i.dP = 1; return i; }
+    if (h.sp >= 50 && (l.length > 3 || boss && m.t % 300 == 0)) { i.sP = 1; return i; }
+    const room = Math.abs(h.s - sgn(d) * 20 - cam.s) < 96; if (ad < 34 && room && m.t % 90 < 45) go(-d); else if (ad > 82) go(d); else if (h.f != sgn(d)) go(d); else if (m.t % 52 == 0) { i.aP = i.a = 1; m.hold = ad > 44 && Math.random() < .4 ? 52 : 11; }
   } else {
     if (danger && m.t % 30 < 16) { i.dP = 1; h.f = sgn(d); return i; }
     if (h.st == 'bow') { i.u = t.a > 22 && ad < 70; if (h.t < (m.hold || 8)) i.a = 1; return i; }
@@ -227,7 +246,7 @@ function updFoe(f) {
   const ds = h.s - f.s, ad = Math.abs(ds), on = Math.abs(f.s - cam.s) < 112;
   if (f.k == 'bat') {
     if (f.st == 'hurt') { if (f.t > 16) f.st = 'walk'; return; }
-    if (f.st == 'walk') { f.f = sgn(ds); const goal = 34 + Math.sin(f.walk * .06 + f.ph) * 9; f.a += clamp(goal - f.a, -.7, .7); f.s += clamp(ds + Math.sin(f.walk * .021 + f.ph) * 60, -d.sp, d.sp); if (!f.cd && ad < d.rg && on) { f.st = 'wind'; f.t = 0; } }
+    if (f.st == 'walk') { f.f = sgn(ds); const goal = 34 + Math.sin(f.walk * .06 + f.ph) * 9; f.a += clamp(goal - f.a, -.7, .7); f.s += clamp(ds + Math.sin(f.walk * .021 + f.ph) * 60, -d.sp, d.sp); if (!f.cd && ad < d.rg && on && (!SOLO || !foes.some(o => o != f && (o.st == 'wind' || o.st == 'atk')))) { f.st = 'wind'; f.t = 0; } }
     else if (f.st == 'wind') { f.a += .5; if (f.t > d.wind) { f.st = 'atk'; f.t = 0; f.dv = clamp(ds / 26, -2.4, 2.4); f.da = (f.a - 7) / 26; f.hit = 0; Snd.play('roll'); } }
     else if (f.st == 'atk') { f.s += f.dv; f.a += f.t < 26 ? -f.da : f.da * .8; f.a = Math.max(3, f.a); bite(f, 9, 0); if (f.t > 56) { f.st = 'walk'; f.cd = rnd(60, 130); } } return;
   }
@@ -235,18 +254,18 @@ function updFoe(f) {
   if (f.st == 'hurt') { if (f.t > 20) { f.st = 'walk'; f.cd = Math.max(f.cd, 16); } return; }
   if (f.st == 'walk') {
     f.f = sgn(ds); let v = 0; const crowd = foes.filter(o => o != f && (o.st == 'wind' || o.st == 'atk')).length;
-    if (f.k == 'mage') v = ad > 88 || !on ? 1 : ad < 50 && Math.abs(f.s - f.f * 12 - cam.s) < 104 ? -1 : 0; else v = ad > d.rg - 4 ? 1 : ad < 12 ? -.6 : 0;
+    if (f.k == 'mage') v = ad > 88 || !on ? 1 : ad < 50 && Math.abs(f.s - f.f * 12 - cam.s) < 104 ? -1 : 0; else v = ad > d.rg - 4 || !on ? 1 : ad < 12 ? -.6 : 0;
     if (f.cd > 40 && ad < 46 && f.k != 'mage' && f.k != 'ogre') v = -.4;
     f.s += f.f * v * d.sp; f.mv = v; for (const o of foes) if (o != f && o.st != 'dead' && o.k != 'bat' && Math.abs(o.s - f.s) < 13) f.s += o.s > f.s || o.s == f.s && foes.indexOf(o) > foes.indexOf(f) ? -.4 : .4;
-    if (!f.cd && ad < d.rg + 2 && on && crowd < 2) { f.st = 'wind'; f.t = 0; }
-  } else if (f.st == 'wind') { if (f.t == 1) f.f = sgn(ds); if (f.t > d.wind) { f.st = 'atk'; f.t = 0; f.hit = 0; if (f.k == 'mage') { shots.push({ k: 'fire', bad: 1, s: f.s + f.f * 10, a: 13, vs: f.f * 1.5, va: clamp((h.a + 7 - 13) / Math.max(30, ad) * 1.5, -.5, .5), life: 170, dmg: 1 }); Snd.play('fire'); } else { Snd.play(f.k == 'ogre' ? 'big' : 'swing'); if (f.k != 'ogre') f.vs = f.f * 1.6; } } }
+    if (!f.cd && ad < d.rg + 2 && on && crowd < (SOLO ? 1 : 2)) { f.st = 'wind'; f.t = 0; }
+  } else if (f.st == 'wind') { if (f.t == 1) f.f = sgn(ds); if (f.t > d.wind) { f.st = 'atk'; f.t = 0; f.hit = 0; if (f.k == 'mage') { shots.push({ k: 'fire', dark: 1, bad: 1, s: f.s + f.f * 10, a: 13, vs: f.f * 1.5, va: clamp((h.a + 7 - 13) / Math.max(30, ad) * 1.5, -.5, .5), life: 170, dmg: 1 }); Snd.play('fire'); } else { Snd.play(f.k == 'ogre' ? 'big' : 'swing'); if (f.k != 'ogre') f.vs = f.f * 1.6; } } }
   else if (f.st == 'atk') { if (f.k != 'mage' && f.t > 1 && f.t < 9) bite(f, f.d.rg + 2, 1); if (f.k == 'ogre' && f.t == 5) { cam.shake = 8; burst(f.s + f.f * 28, 1, 12, [STAIR[5], STAIR[4]]); } if (f.t > 10 + d.rec) { f.st = 'walk'; f.cd = rnd(30, 90); } }
 }
 function bite(f, r, front) { for (const h of alive()) { const q = (h.s - f.s) * (front ? f.f : 1); if (q > (front ? -4 : -r) && q < r + 4 && h.a < f.a + (f.k == 'ogre' ? 20 : 15) && h.a + 15 > f.a) { if (f.hit) continue; const v = hurtHero(h, f.d.dmg, sgn(h.s - f.s)); if (v) f.hit = 1; if (v == 'guard' && f.k != 'ogre' && f.k != 'bat') { f.st = 'hurt'; f.t = -14; f.vs = -f.f * 1.8; } } } }
 
 /* ===== 붉은 용 ===== */
 class Dragon {
-  constructor() { this.hp = this.max = 330; this.d = { n: '붉은 용 이그니스' }; this.side = 1; this.off = RW * Math.PI; this.a = 92; this.st = 'enter'; this.t = 0; this.flash = 0; this.hx = -34; this.ha = 46; this.jaw = 0; this.last = ''; this.ph = 0; this.s = 0; }
+  constructor() { this.hp = this.max = SOLO ? 180 : 470; this.d = { n: '붉은 용 이그니스' }; this.side = 1; this.off = RW * Math.PI; this.a = 92; this.st = 'enter'; this.t = 0; this.flash = 0; this.hx = -34; this.ha = 46; this.jaw = 0; this.last = ''; this.ph = 0; this.s = 0; }
   get f() { return -this.side; }
   hittable() { return this.st != 'enter' && this.st != 'die' && this.st != 'fly'; }
   boxes() { return [{ s: this.s + this.f * 0 + this.hx, a: this.ha, r: 12, m: 1.5 }, { s: this.s, a: this.a, r: 21, m: 1 }]; }
@@ -256,7 +275,7 @@ class Dragon {
     const f = this.f; this.t++; this.ph++; if (this.flash > 0) this.flash--; const t = this.t, rage = this.hp < this.max * .5; const h = nearest(this.s, alive()) || heroes[0]; let jaw = 0;
     const rx = f * (34 + Math.sin(this.ph * .04) * 5), ra = 44 + Math.sin(this.ph * .055) * 5;
     if (this.st == 'enter') { this.off = RW * Math.PI + (88 - RW * Math.PI) * Math.min(1, t / 130); this.a = 92 - 60 * clamp((t - 90) / 70, 0, 1); this.head(rx, this.a + 16, .2); if (t > 165 && t < 230) { jaw = 1; if (t == 170) { Snd.play('roar'); cam.shake = 40; } } if (t > 250) this.go('idle'); }
-    else if (this.st == 'idle') { this.a += (31 + Math.sin(this.ph * .07) * 3 - this.a) * .08; this.head(rx, ra); if (t > (rage ? 34 : 64)) { const c = ['bite', 'breath', 'balls', 'bite', 'fly'].filter(q => q != this.last); this.last = pick(c); this.go(this.last); } }
+    else if (this.st == 'idle') { this.a += (31 + Math.sin(this.ph * .07) * 3 - this.a) * .08; this.head(rx, ra); if (t > (rage ? 34 : 64) + (SOLO ? 36 : 0)) { const c = ['bite', 'breath', 'balls', 'bite', 'fly'].filter(q => q != this.last); this.last = pick(c); this.go(this.last); } }
     else if (this.st == 'bite') { if (t < 34) { this.head(f * 14, 64, .14); this.tx = clamp(h.s - this.s, f > 0 ? 26 : -108, f > 0 ? 108 : -26); jaw = t > 12; } else if (t < 78) { this.head(this.tx, 11, .3); jaw = t < 42; if (t == 36) Snd.play('swing'); if (t == 42) { cam.shake = 7; Snd.play('big'); } if (t > 36 && t < 48) this.touch(13); } else { this.head(rx, ra); if (t > 100) { if (rage && !this.again && Math.random() < .6) { this.again = 1; this.go('bite'); } else { this.again = 0; this.go('idle'); } } } }
     else if (this.st == 'breath') { if (t < 44) { this.head(f * 20, 56, .12); jaw = 0; if (t % 3 == 0) addFx({ k: 'dot', s: this.s + this.hx + rnd(-26, 26), a: this.ha + rnd(-20, 20), vs: 0, va: 0, life: 10, c: pick([CI.S, CI.T]) }); } else if (t < 122) { jaw = 1; const q = (t - 44) / 78; this.head(f * 34, 40, .1); if (t % 5 == 0) { const goal = 36 + q * 130, hs = this.s + this.hx + f * 12, n = 22; shots.push({ k: 'breath', bad: 1, s: hs, a: this.ha - 4, vs: (this.s + f * goal - hs) / n, va: -(this.ha - 4) / n, life: 40, dmg: 1 }); if (t % 10 == 0) Snd.play('fire'); } } else if (t > 150) this.go('idle'); }
     else if (this.st == 'balls') { const n = rage ? 5 : 3; this.head(f * 30, 48, .12); if (t > 30) { const k = (t - 30) % 26; jaw = k < 12; if (k == 6) { const hs = this.s + this.hx + f * 12, D = Math.max(30, Math.abs(h.s - hs)), sp = rage ? 1.9 : 1.6; shots.push({ k: 'fire', bad: 1, s: hs, a: this.ha - 4, vs: sgn(h.s - hs) * sp, va: -(this.ha - 11) / D * sp, life: 180, dmg: 1 }); Snd.play('fire'); } if (t > 30 + 26 * n) this.go('idle'); } }
@@ -287,9 +306,17 @@ class Dragon {
 function revive(h) { if (h.st == 'dead') { Object.assign(h, { st: 'walk', hp: 4, a: 0, va: 0, vs: 0, inv: 90 }); say(h.s, 24, '부활!', CI.H); } }
 
 /* ===== 투사체·아이템 ===== */
+function boom(q) { // 술사의 불은 닿은 자리에서 터져 범위 안을 모두 때린다
+  if (q.dead) return; q.dead = 1; const h = q.own, keep = h.hits, R = q.boom; h.hits = new Set(); addFx({ k: 'boom', s: q.s, a: Math.max(2, q.a), r: R, life: R > 12 ? 18 : 10 });
+  area(h, q.s - R, q.s + R, q.a - R, q.a + R, q.dmg, { dir: sgn(q.vs), heavy: R > 12, a: 9 }); h.hits = keep; if (R > 12) { cam.shake = 6; Snd.play('big'); burst(q.s, Math.max(4, q.a), 14, [CI.S, CI.T, CI.Q], 2.2); }
+}
 function updShot(q) {
   if (q.wait > 0) { q.wait--; if (!q.wait) q.va = -3.4; return; }
   q.s += q.vs; q.a += q.va; if (--q.life < 0) q.dead = 1;
+  if (!q.bad && q.boom) {
+    if (q.k == 'meteor' ? q.a <= 3 : q.a < 1 || q.life < 1 || targets().some(f => Math.abs(f.s - q.s) < f.d.w + 5 && q.a > f.a - 5 && q.a < f.a + f.d.h + 4) || boss && boss.hittable() && boss.boxes().some(b => Math.hypot(b.s - q.s, b.a - q.a) < b.r + 3) || items.some(i => i.k == 'pot' && Math.abs(i.s - q.s) < 8 && q.a < 13) || shots.some(e => e.bad && !e.dead && (e.k == 'fire' || e.k == 'rock') && Math.abs(e.s - q.s) < 10 && Math.abs(e.a + 3 - q.a) < 10)) boom(q);
+    if (q.k != 'bolt') addFx({ k: 'dot', s: q.s - q.vs * 3 + rnd(-4, 4), a: q.a + rnd(-4, 6), va: .3, life: 14, c: pick([CI.S, CI.Q, CI.T]) }); return;
+  }
   if (!q.bad) {
     if (q.a < 0) { q.dead = 1; addFx({ k: 'dot', s: q.s, a: 1, va: 1, g: .1, life: 10, c: CI.W }); return; } if (Math.abs(q.s - cam.s) > 180 || q.a > 170) q.dead = 1;
     const hit = o => { q.hits.add(o); q.own.sp = Math.min(100, q.own.sp + 3); if (!q.pierce) q.dead = 1; }, dir = sgn(q.vs || 1);
@@ -311,20 +338,20 @@ function updItem(i) { if (i.a > 0 || i.va > 0) { i.a += i.va; i.va -= .14; if (i
 const I0 = { l: 0, r: 0, u: 0, d: 0, a: 0, aP: 0, bP: 0, dP: 0, sP: 0, wP: 0 };
 function tickPlay(p1, p2) {
   playT++; const lead = heroes[ctl];
-  if (!two && p1.wP && !(nearGate)) { const o = heroes[1 - ctl]; if (o.st != 'dead') { ctl = 1 - ctl; say(o.s, 26, HN[o.k], CI.A); Snd.play('swap'); } }
-  if (nearGate) { nearGate++; heroes.forEach((h, k) => { const d = END + k * 14 - 7 - h.s; updHero(h, Object.assign({}, I0, Math.abs(d) > 2 ? { [d > 0 ? 'r' : 'l']: 1 } : {})); }); if (nearGate > 120) fade = -(nearGate - 120); if (nearGate > 155) { mode = 'end'; mt = 0; fade = 30; if (score > best) { best = score; try { localStorage.setItem('tower-best', best); } catch (e) { } } Snd.music('end'); } }
-  else heroes.forEach((h, k) => updHero(h, two ? (k == 0 ? p1 : p2) : k == ctl ? p1 : aiInput(h, lead)));
+  if (!SOLO && !nearGate) [p1, p2].forEach((p, n) => { if (!p.wP || n && !two) return; const c = n ? ctl2 : ctl; for (let j = 1; j < heroes.length; j++) { const k = (c + j) % heroes.length, o = heroes[k]; if (o.st == 'dead' || human(o)) continue; if (n) ctl2 = k; else ctl = k; say(o.s, 26, HN[o.k], CI.A); Snd.play('swap'); break; } });
+  if (nearGate) { nearGate++; heroes.forEach((h, k) => { const d = END + k * 14 - 7 - h.s; updHero(h, Object.assign({}, I0, Math.abs(d) > 2 ? { [d > 0 ? 'r' : 'l']: 1 } : {})); }); if (nearGate > 120) fade = -(nearGate - 120); if (nearGate > 155) { mode = 'end'; mt = 0; fade = 30; if (score > best) { best = score; try { localStorage.setItem(SOLO ? 'tower-solo-best' : 'tower-best', best); } catch (e) { } } Snd.music('end'); } }
+  else heroes.forEach((h, k) => updHero(h, k == ctl ? p1 : two && k == ctl2 ? p2 : aiInput(h, lead)));
   foes.forEach(updFoe); if (boss) boss.update(); shots.forEach(updShot); items.forEach(updItem);
   foes = foes.filter(f => !f.gone); shots = shots.filter(q => !q.dead); items = items.filter(i => !i.dead);
   // 카메라: 평소에는 앞사람을 따라 탑을 돌고, 적과 만나면 그 자리에 멈춘다
-  const e = ENC[enc], L = alive(), front = L.length ? two ? Math.min(...L.map(h => h.s)) + 40 : heroes[ctl].s : cam.s;
+  const e = ENC[enc], L = alive(), front = L.length ? two ? Math.min(...(L.filter(human).length ? L.filter(human) : L).map(h => h.s)) + 40 : heroes[ctl].s : cam.s;
   if (!fight) {
     const lim = e ? e.s : END, goal = Math.min(front + 14, lim); if (goal > cam.s) cam.s += Math.min(goal - cam.s, Math.max(.4, (goal - cam.s) * .09 + .5));
     if (goT > 0) goT--;
     if (e && cam.s >= e.s - .5) { cam.s = e.s; fight = e; wave = 0; goT = 0; if (e.boss) { boss = new Dragon(); boss.off = RW * Math.PI; boss.s = cam.s + boss.off; banner = { t: 0, a: '경고', b: '붉은 용 이그니스', warn: 1 }; Snd.music('boss'); Snd.play('alert'); } else { sendWave(); banner = { t: 0, a: '적과 조우!', warn: 1, short: 1 }; Snd.play('alert'); Snd.music('fight'); } }
     if (rockI < ROCKS.length && cam.s > ROCKS[rockI] - 20) { rockI++; shots.push({ k: 'rock', bad: 1, s: cam.s + 190, a: 0, vs: -1.75, va: 0, life: 400, dmg: 1 }); }
     if (!e && !nearGate && heroes[ctl].s > END - 8 && heroes[ctl].a <= 0) nearGate = 1;
-  } else if (!fight.boss && targets().length <= (wave < fight.w.length ? 1 : 0)) {
+  } else if (!fight.boss && targets().length <= (wave < fight.w.length ? SOLO ? 2 - fight.w[wave].length : 1 : 0)) {
     if (wave < fight.w.length) sendWave(); else { fight = null; enc++; goT = 260; Snd.play('go'); Snd.music('climb'); heroes.forEach(revive); }
   }
 }
@@ -345,6 +372,9 @@ function drawHero(h, front) {
   if (h.moving && ground) { o.legs = STEP[wk]; o.bob = wk & 1; } if (!ground) { o.legs = AIR; o.bob = 1; }
   if (h.st == 'dead') { if (h.t < 26) { o.hx = -1; o.flash = h.t < 4 ? CI.D : 0; body(m, img, x, y, f, o); } else lying(img, x, y, f, h.t > 50 && T % 40 < 3); return; }
   if (h.st == 'hurt') { o.hx = -2; o.hy = 1; o.legs = AIR; o.flash = h.t < 4 ? CI.D : 0; }
+  if (h.st == 'roll') { const q = Math.min(3, h.t / 6 | 0); if (h.k == 'knight') drawBlade('great', sgn(h.vs) * f > 0 ? 6 - q * 4 : 6 + q * 4, x, y - 8, f); tumble(img, x, y, sgn(h.vs) * f, f, q); return; }
+  if (h.k == 'pyro') { drawPyro(h, img, x, y, f, o); return; }
+  if (h.st == 'kick') { o.hx = -2; o.legs = [[0, 0], [0, 1]]; const n = h.t > 4 && h.t < 13; if (n) { o.bob = 1; rect(f > 0 ? x + 3 : x - 13, y - 5, 10, 3, CI.B); rect(f > 0 ? x + 12 : x - 14, y - 7, 3, 5, CI.J); if (h.t < 10) crescent(x, y - 4, 14, 23, -50, 25, f, h.t / 14); } bowBack(x - f * 2, y, f); body(m, img, x, y, f, o); return; }
   if (h.k == 'knight') {
     if (h.st == 'atk') {
       const M = SW[h.combo], [q, z] = swKey(M, h.t), i = M.k.indexOf(q); if (i == 0) { o.hx = -1; o.legs = [[-1, 0], [0, 0]]; } else { o.hx = 2; o.hy = 1; o.legs = [[-2, 0], [2, 0]]; }
@@ -358,7 +388,6 @@ function drawHero(h, front) {
     if (h.st == 'guard') { o.hy = 1; o.legs = [[-1, 0], [1, 0]]; body(m, img, x, y, f, o); drawBlade('great', 4, x + f * 9, y - 5, f); hand(x + f * 9, y - 5, h.k); return; }
     const by = o.bob; drawBlade('great', ground ? 5 : 6, x - f * 5, y - 4 - by, f); body(m, img, x, y, f, o); hand(x - f * 6, y - 4 - by, h.k); return;
   }
-  if (h.st == 'roll') { tumble(img, x, y, sgn(h.vs) * f, f, Math.min(3, h.t / 6 | 0)); return; }
   if (h.st == 'bow' || h.st == 'loose' || h.st == 'special') {
     const up = h.up || h.st == 'special', pull = h.st == 'bow' ? Math.min(5, h.t >> 1) : 0; o.hx = h.st == 'loose' ? -1 : 0; o.legs = ground ? [[-1, 0], [1, 0]] : AIR; body(m, img, x, y, f, o);
     const bx = x + f * 4, by = y - 7 - (up ? 4 : 0); if (h.st == 'special' && h.t < 16) for (let i = 0; i < 10; i++) { const a = i * .63 + h.t * .2, r = 22 - h.t; px(x + Math.round(Math.cos(a) * r), y - 9 + Math.round(Math.sin(a) * r * .5), i & 1 ? CI.b : CI.D); }
@@ -366,6 +395,15 @@ function drawHero(h, front) {
     hand(n[0], n[1], h.k); hand(up ? bx + f * 7 : bx + f * 10, up ? by - 7 : by, h.k); return;
   }
   if (h.moving || !ground) o.hx = 0; bowBack(x, y - o.bob, f); body(m, img, x, y, f, o);
+}
+function fireball(x, y, r) { disc(x, y, r + 1, CI.Q); disc(x, y, r, CI.S); if (r > 1) disc(x + 1, y, r - 2, CI.T); if (r > 3) disc(x + 1, y, r - 4, CI.A); if (r > 6) disc(x + 2, y - 1, r - 7, CI.D); for (let i = 0; i < 5; i++) { const a = i * 1.26 + (T >> 2); px(x + Math.round(Math.cos(a) * (r + 2)), y + Math.round(Math.sin(a) * (r + 2)), i & 1 ? CI.S : CI.Q); } }
+function drawPyro(h, img, x, y, f, o) {
+  const m = HERO.pyro, t = h.t, wisp = (X, Y, n) => spr(PROP.wisp[((T / 6 | 0) + n) % 3], X, Y);
+  if (h.st == 'cast') { const r = Math.min(9, 1 + (t >> 2) - (t >> 4)), full = t >= 46; o.hx = -1; o.legs = [[-1, 0], [0, 0]]; body(m, img, x, y, f, o); if (t > 14) fireball(x, y - 21 - r, full && T & 4 ? 10 : r); else spr(PROP.wisp[T >> 1 & 1], x + f * 8, y - 5); return; }
+  if (h.st == 'casted') { o.hx = 2; o.hy = 1; o.legs = [[-1, 0], [1, 0]]; body(m, img, x, y, f, o); rect(f > 0 ? x + 6 : x - 9, y - 6, 3, 2, CI.X); rect(f > 0 ? x + 9 : x - 11, y - 6, 2, 2, CI.I); return; }
+  if (h.st == 'burst') { const r = t < 6 ? 0 : Math.min(32, (t - 5) * 4); o.hy = t < 6 ? 1 : 0; o.bob = t > 5 && t < 20 ? 1 : 0; const fl = z => { if (r && t < 24) for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, s = Math.sin(a); if (s > 0 == z && (t < 18 || i & 1)) spr(PROP.flame[(T >> 2) + i & 1], x + Math.round(Math.cos(a) * r), y + Math.round(s * r * .22)); } }; fl(false); body(m, img, x, y, f, o); fl(true); return; }
+  if (h.st == 'special') { o.bob = 2 + (t >> 3 & 1); o.legs = AIR; o.hy = -1; for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + t * .12; if (Math.sin(a) < 0) wisp(x + Math.round(Math.cos(a) * 17), y - 6 + Math.round(Math.sin(a) * 5), i); } body(m, img, x, y, f, o); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + t * .12; if (Math.sin(a) >= 0) wisp(x + Math.round(Math.cos(a) * 17), y - 6 + Math.round(Math.sin(a) * 5), i); } return; }
+  body(m, img, x, y, f, o); if (h.st != 'hurt') { wisp(x - 11, y - 5 - o.bob, 0); wisp(x + 10, y - 5 - o.bob, 2); }
 }
 function bowBack(x, y, f) { for (let a = -70; a <= 70; a += 4) { const r = a * Math.PI / 180, X = x - f * (1 + Math.round(Math.cos(r) * 9)), Y = y - 6 - Math.round(Math.sin(r) * 9); px(X, Y, CI.W); px(X - f, Y, CI.V); } }
 function hand(x, y, k) { const c = k == 'knight' ? ['N', 'M', 'L'] : ['C', 'I', 'G']; for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (i || j) px(x + i, y + j, CI[c[2]]); px(x, y, CI[c[0]]); px(x - 1, y, CI[c[0]]); px(x, y + 1, CI[c[1]]); px(x - 1, y + 1, CI[c[1]]); }
@@ -387,14 +425,16 @@ function mark(x, y) { rect(x - 2, y - 8, 4, 10, CI.L); rect(x - 1, y - 7, 2, 5, 
 function drawShot(q, front) {
   const p = proj(q.s, q.a); if (!p.vis || p.front != front) return; const { x, y } = p, f = sgn(q.vs);
   if (q.k == 'arrow') { if (q.up) spr(PROP.arrowUp, x, y + 4, f); else spr(q.pierce ? PROP.arrowC : PROP.arrow, x, y + 2, f); if (q.pierce) for (let i = 1; i < 5; i++) px(x - f * (6 + i * 3), y + (T + i) % 3 - 1 + (q.up ? i * 3 : 0), i & 1 ? CI.b : CI.E); }
+  else if (q.k == 'bolt') spr(PROP.bolt[T >> 2 & 1], x, y + 3, f); else if (q.k == 'orb' || q.k == 'meteor') { for (let i = 1; i < 4; i++) disc(x - Math.round(q.vs * i * 2.6), y + Math.round(q.va * i * 2.6) + (T + i) % 3 - 1, 7 - i * 2, i & 1 ? CI.Q : CI.S); fireball(x, y, q.k == 'orb' ? 9 : 6); }
   else if (q.k == 'rain') spr(PROP.arrowDn, x, y + 1); else if (q.k == 'flame') { if (q.life > 10 || q.life & 2) spr(PROP.flame[T >> 2 & 1], x, y + 1); }
   else if (q.k == 'fall' && q.wait) { const g = proj(q.s, 0); if (T & 4) { line(g.x - 6, g.y, g.x + 6, g.y, CI.Q); line(g.x - 4, g.y - 1, g.x + 4, g.y - 1, CI.S); } }
   else if (q.k == 'rock') { shade(p.x, proj(q.s, 0).y, 8); const a = -q.s / 8; disc(x, y - 7, 8, CI.L); disc(x, y - 7, 7, CI.M); disc(x - 1, y - 8, 5, CI.N); for (let i = 0; i < 4; i++) { const b = a + i * 1.57; rect(x - 1 + Math.round(Math.cos(b) * 4), y - 8 + Math.round(Math.sin(b) * 4), 2, 2, CI.P); } }
-  else { spr(PROP.fire[T >> 2 & 1], x, y + 4, f); if (T % 3 == 0) addFx({ k: 'dot', s: q.s, a: q.a + rnd(-2, 3), life: 12, va: .2, c: pick([CI.S, CI.Q]) }); }
+  else { spr(PROP[q.k == 'breath' || q.k == 'fall' ? 'fire' : q.dark ? 'dark' : 'drake'][T >> 2 & 1], x, y + 4, f); if (T % 3 == 0) addFx({ k: 'dot', s: q.s, a: q.a + rnd(-2, 3), life: 12, va: .2, c: pick(q.dark ? [CI.X, CI.Y] : [CI.R, CI.Q]) }); }
 }
 function drawFx(e) {
   const p = proj(e.s, e.a); if (!p.front) return;
   if (e.k == 'dot') px(p.x, p.y, e.c); else if (e.k == 'txt') text(e.txt, clamp(p.x - (textW(e.txt) >> 1), 2, W - 2 - textW(e.txt)), p.y - 10, e.c);
+  else if (e.k == 'boom') { const z = e.t / e.life, r = Math.round(e.r * .8 * Math.min(1, .35 + z * 1.6)); for (let j = -r; j <= r; j++) for (let i = -r; i <= r; i++) { const d = Math.hypot(i, j) / (r || 1); if (d > 1 || d < z * 1.3 - .45 || z > .5 && bay(p.x + i, p.y + j) < z * 1.6 - .8) continue; px(p.x + i, p.y + j, d > .85 ? CI.Q : d > .62 ? CI.S : d > .35 || z > .35 ? CI.T : z < .2 ? CI.D : CI.A); } }
   else { const r = (e.big ? 6 : 4) + (e.t >> 1), n = e.t >> 1; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) line(p.x + dx * n, p.y + dy * n, p.x + dx * r, p.y + dy * r, CI.D); const q = r * .7 | 0, z = n * .7 | 0; for (const [dx, dy] of [[1, 1], [-1, 1], [1, -1], [-1, -1]]) line(p.x + dx * z, p.y + dy * z, p.x + dx * q, p.y + dy * q, CI.T); if (e.t < 4) disc(p.x, p.y, e.big ? 4 : 2, CI.D); }
 }
 
@@ -405,27 +445,28 @@ function drawWorld() {
 }
 function ents(front) {
   for (const i of items) { const p = proj(i.s, i.a); if (p.vis && p.front == front) { if (i.t > 0 && i.k == 'pot') shade(p.x, p.y, 6); spr(i.k == 'coin' && T >> 3 & 1 ? PROP.coin2 : PROP[i.k], p.x, p.y + 1 - (i.k == 'pot' ? 0 : (T >> 4 & 1))); } }
-  foes.forEach(f => drawFoe(f, front)); const L = heroes.slice(); if (L.length && !two && ctl == 0) L.reverse(); L.forEach(h => drawHero(h, front)); shots.forEach(q => drawShot(q, front));
+  foes.forEach(f => drawFoe(f, front)); const L = heroes.slice(); L.sort((a, b) => human(a) - human(b)); L.forEach(h => drawHero(h, front)); shots.forEach(q => drawShot(q, front));
 }
 function panel(h, x, on, tag) {
   rect(x, 2, 18, 18, on ? CI.T : CI.P); rect(x + 1, 3, 16, 16, on ? CI.X : CI.Z); const im = HERO[h.k].fr[h.st == 'dead' ? 0 : (T / 6 | 0) % 6]; for (let j = 0; j < 15; j++) for (let i = 0; i < 16; i++) { const c = im.d[j * 16 + i]; if (c) px(x + 1 + i, 4 + j, h.st == 'dead' ? CI.M : c); }
-  text(HN[h.k], x + 21, 1, on ? CI.A : CI.N, 'S', 0); if (tag) text(tag, x + 45, 1, CI.D, 'S', 0);
-  for (let i = 0; i < MAXHP; i++) { rect(x + 21 + i * 6, 14, 5, 4, i < h.hp ? h.hp <= 2 ? (T & 8 ? CI.Q : CI.R) : CI.H : CI.Z); if (i < h.hp && h.hp > 2) rect(x + 21 + i * 6, 14, 5, 1, CI.i); }
-  const sw = Math.round(h.sp * .47); rect(x + 21, 19, 47, 2, CI.Z); rect(x + 21, 19, sw, 2, h.sp >= 50 ? CI.b : CI.E); px(x + 44, 19, CI.L); px(x + 44, 20, CI.L);
+  const pw = SOLO ? 6 : 5; text(HN[h.k], x + 21, 1, on ? CI.A : CI.N, 'S', 0); if (tag) text(tag, x + 43, 1, CI.D, 'S', 0);
+  for (let i = 0; i < MAXHP; i++) { rect(x + 21 + i * pw, 14, pw - 1, 4, i < h.hp ? h.hp <= 2 ? (T & 8 ? CI.Q : CI.R) : CI.H : CI.Z); if (i < h.hp && h.hp > 2) rect(x + 21 + i * pw, 14, pw - 1, 1, CI.i); }
+  const bw = MAXHP * pw - 1, sw = Math.round(h.sp / 100 * bw), mid = x + 21 + (bw >> 1); rect(x + 21, 19, bw, 2, CI.Z); rect(x + 21, 19, sw, 2, h.sp >= 50 ? CI.b : CI.E); rect(mid, 19, 1, 2, CI.L);
 }
 function hud() {
-  rect(0, 0, W, HUD, BLACK); rect(0, HUD - 1, W, 1, CI.U); panel(heroes[0], 4, two || ctl == 0, two ? '1P' : ''); panel(heroes[1], 180, two || ctl == 1, two ? '2P' : '');
-  const sc = String(score).padStart(7, '0'); text(sc, 128 - (textW(sc) >> 1), 0, CI.D, 'S', 0); const ht = Math.max(0, Math.round(cam.h / 3)), t = '높이 ' + ht + 'm'; text(t, 128 - (textW(t) >> 1), 11, CI.T, 'S', 0);
-  if (!two && heroes[ctl] && mode == 'play') { const h = heroes[ctl], p = proj(h.s, h.a), y = p.y - 25 + (T >> 4 & 1); rect(p.x - 3, y, 7, 1, CI.L); for (let i = 0; i < 3; i++) { rect(p.x - 2 + i, y + i, 5 - i * 2, 1, CI.A); } }
+  rect(0, 0, W, HUD, BLACK); rect(0, HUD - 1, W, 1, CI.U); heroes.forEach((h, i) => panel(h, 2 + i * 64, human(h), two ? i == ctl ? '1P' : i == ctl2 ? '2P' : '' : ''));
+  const sc = String(score).padStart(7, '0'); text(sc, 252 - textW(sc), 0, CI.D, 'S', 0); const ht = Math.max(0, Math.round(cam.h / 3)), t = '높이 ' + ht + 'm'; text(t, 252 - textW(t), 11, CI.T, 'S', 0);
+  if (!two && !SOLO && mode == 'play') { const h = heroes[ctl], p = proj(h.s, h.a), y = p.y - 25 + (T >> 4 & 1); rect(p.x - 3, y, 7, 1, CI.L); for (let i = 0; i < 3; i++) { rect(p.x - 2 + i, y + i, 5 - i * 2, 1, CI.A); } }
   if (shownT > 0 && shownFoe) { const f = shownFoe, m = f.max || f.d.hp, w = f.max ? 180 : 84, x = f.max ? 38 : 160, y = 228; text(f.d.n, x, y - 11, CI.D); rect(x - 1, y - 1, w + 2, 7, CI.L); rect(x, y, w, 5, CI.R); const n = Math.max(0, Math.round(w * f.hp / m)); rect(x, y, n, 5, CI.T); rect(x, y, n, 1, CI.A); }
   if (goT > 0 && !fight && goT % 40 > 14 && !nearGate) { const x = 208, y = 96; text('전진', x, y, CI.A, 'B'); for (let i = 0; i < 8; i++) { rect(x + 28 + i, y + i - 1, 1, 16 - i * 2, CI.L); if (i < 6) rect(x + 29 + i, y + 1 + i, 1, 12 - i * 2, CI.T); } }
   if (banner) { const b = banner, lim = b.short ? 60 : 160; { const o = Math.min(1, b.t / 10, (lim - b.t) / 10), h = Math.round((b.b ? 40 : 22) * o); rect(0, 74 - (h >> 1), W, h, BLACK); if (h > 4) { rect(0, 74 - (h >> 1), W, 1, b.warn ? CI.Q : CI.T); rect(0, 74 + (h >> 1) - 1, W, 1, b.warn ? CI.Q : CI.T); } if (o == 1) { if (b.b) { ctext(b.a, 58, b.warn ? (T & 8 ? CI.Q : CI.S) : CI.T, 'S', 0); ctext(b.b, 73, CI.D, 'B', 0); } else ctext(b.a, 67, T & 8 ? CI.A : CI.D, 'B', 0); } } }
 }
 // 터치 기기에서 게임패드가 없으면 2P 입력 수단이 없으므로 1인 메뉴만 보인다
 const solo = () => matchMedia('(pointer:coarse)').matches && !(navigator.getGamepads && [...navigator.getGamepads()].some(Boolean));
+const MENU = () => SOLO ? ['기사', '궁수', '불꽃 술사'] : solo() ? ['1인 플레이'] : ['1인 플레이', '2인 협력'];
 function drawTitle() {
-  drawWorld(); const L = logo('나선의 탑'); spr(L, 128, 76); ctext('기사와 궁수', 82, CI.O, 'B');
-  (solo() ? ['1인 플레이'] : ['1인 플레이', '2인 협력']).forEach((s, i) => { const y = 188 + i * 15; rect(80, y - 2, 96, 14, menu == i ? CI.R : BLACK); if (menu == i) rect(80, y - 2, 96, 1, CI.S); ctext(s, y, menu == i ? CI.D : CI.N, 'S', 0); if (menu == i && T & 16) text('▶', 84, y, CI.A, 'S', 0); });
+  drawWorld(); const L = logo('나선의 탑'); spr(L, 128, 76); ctext(SOLO ? '홀로 오르는 길' : '기사와 궁수와 술사', 82, CI.O, 'B');
+  MENU().forEach((s, i) => { const y = (SOLO ? 182 : 188) + i * 15; rect(80, y - 2, 96, 14, menu == i ? CI.R : BLACK); if (menu == i) rect(80, y - 2, 96, 1, CI.S); ctext(s, y, menu == i ? CI.D : CI.N, 'S', 0); if (menu == i && T & 16) text('▶', 84, y, CI.A, 'S', 0); });
   rect(0, 0, W, 14, BLACK); const b = '최고 점수 ' + String(best).padStart(7, '0'); ctext(b, 2, CI.T, 'S', 0); rect(0, 14, W, HUD - 14, BLACK);
 }
 function overlay(a, l) { for (let y = HUD; y < H; y++) for (let x = 0; x < W; x++) if (x + y & 1) fb[y * W + x] = BLACK; rect(28, 78, 200, 34 + l.length * 14, BLACK); rect(28, 78, 200, 1, CI.T); rect(28, 111 + l.length * 14, 200, 1, CI.T); ctext(a, 87, CI.T, 'B', 0); l.forEach((s, i) => ctext(s, 107 + i * 14, i == l.length - 1 && T & 16 ? CI.A : CI.D, 'S', 0)); }
@@ -433,14 +474,14 @@ function drawEnd() {
   for (let y = 0; y < H; y++) { const v = (150 - y) / 26; for (let x = 0; x < W; x++) fb[y * W + x] = y > 176 ? BLACK : SKY[clamp(Math.floor(v + bay(x, y)), 0, 7)]; }
   disc(196, 160, 30, CI.T); disc(196, 160, 26, CI.A); for (let x = 0; x < W; x++) { const m = 150 - Math.round(10 * Math.sin(x * .04) + 6 * Math.sin(x * .09 + 1)); for (let y = m + 14; y < 178; y++) px(x, y, y > m + 30 ? TREE : HILL); }
   rect(0, 178, W, 62, WALL[1]); for (let x = -8; x < W; x += 32) { rect(x, 166, 20, 14, WALL[3]); rect(x, 166, 20, 1, WALL[6]); } for (let y = 180; y < 240; y += 8) { rect(0, y, W, 1, WALL[0]); for (let x = y & 8; x < W; x += 16) rect(x, y, 1, 8, WALL[0]); }
-  const i = (T / 6 | 0) % 6; drawBlade('great', 5, 65, 162, 1); spr(HERO.knight.fr[i], 70, 166); bowBack(102, 166, 1); spr(HERO.archer.fr[i], 102, 166, 1);
-  ctext('새벽', 20, CI.A, 'B'); ['용의 불이 꺼지고', '두 사람은 탑 꼭대기에서', '첫 아침을 맞았다'].forEach((s, k) => { if (mt > 40 + k * 50) ctext(s, 42 + k * 14, CI.D); });
+  const i = (T / 6 | 0) % 6; heroes.forEach((h, n) => { const x = 62 + n * 34; if (h.k == 'knight') drawBlade('great', 5, x - 5, 162, 1); if (h.k == 'archer') bowBack(x, 166, 1); spr(HERO[h.k].fr[i], x, 166); if (h.k == 'pyro') { spr(PROP.wisp[i % 3], x - 11, 161); spr(PROP.wisp[(i + 2) % 3], x + 10, 161); } });
+  ctext('새벽', 20, CI.A, 'B'); ['용의 불이 꺼지고', SOLO ? HN[heroes[0].k] + ' 홀로 탑 꼭대기에서' : '세 사람은 탑 꼭대기에서', '첫 아침을 맞았다'].forEach((s, k) => { if (mt > 40 + k * 50) ctext(s, 42 + k * 14, CI.D); });
   if (mt > 220) { const s = Math.floor(playT / 60); ctext('점수 ' + score + '   시간 ' + (s / 60 | 0) + ':' + String(s % 60).padStart(2, '0'), 200, CI.D, 'S', 0); if (T & 16) ctext('공격 버튼으로 처음 화면', 216, CI.T, 'S', 0); }
 }
 
 /* ===== 루프와 입력 ===== */
 const keys = {}, touch = {}, latch = {}, prev = [{}, {}];
-const MAP1 = { l: ['ArrowLeft'], r: ['ArrowRight'], u: ['ArrowUp'], d: ['ArrowDown'], a: ['KeyZ'], b: ['KeyX'], s: ['KeyC'], w: ['KeyV'] }, MAP2 = { l: ['KeyA'], r: ['KeyD'], u: ['KeyW'], d: ['KeyS'], a: ['KeyF'], b: ['KeyG'], s: ['KeyH'], w: [] };
+const MAP1 = { l: ['ArrowLeft'], r: ['ArrowRight'], u: ['ArrowUp'], d: ['ArrowDown'], a: ['KeyZ'], b: ['KeyX'], s: ['KeyC'], w: ['KeyV'] }, MAP2 = { l: ['KeyA'], r: ['KeyD'], u: ['KeyW'], d: ['KeyS'], a: ['KeyF'], b: ['KeyG'], s: ['KeyH'], w: ['KeyR'] };
 const ALT = { a: ['KeyJ'], b: ['KeyK', 'Space'], s: ['KeyL'], w: ['KeyI', 'Tab'] };
 function read(n) {
   const o = {}, K1 = c => keys[c] || latch[c], pads = navigator.getGamepads ? navigator.getGamepads() : [], p = pads && pads[n];
@@ -454,15 +495,15 @@ function tick() {
   Snd.tick(); const ok = p1.aP || p1.bP || st;
   if (paused) { if (st || p1.aP) { paused = false; Snd.resume(); } return; }
   mt++; if (fade > 0) fade--;
-  if (mode == 'title') { cam.s += .5; if (cam.s > 1500) cam.s = 60; heroes.forEach((h, i) => { h.s = cam.s + 14 - i * 26; h.moving = 1; h.walk++; h.f = 1; }); if (solo()) menu = 0; else if (p1.uP || p1.dP) { menu ^= 1; Snd.play('swap'); } if (ok && mt > 20) { two = menu == 1; Snd.play('start'); newGame(); } }
-  else if (mode == 'play') { if (st) { paused = true; Snd.suspend(); return; } if (cam.shake > 0) cam.shake--; if (shownT > 0) shownT--; if (banner && ++banner.t > (banner.short ? 60 : 160)) banner = null; if (stop > 0) { stop--; [p1, p2].forEach((p, i) => { const h = two ? heroes[i] : i ? null : heroes[ctl]; if (h && p.aP) h.buf = 9; }); } else tickPlay(p1, p2); }
+  if (mode == 'title') { cam.s += .5; if (cam.s > 1500) cam.s = 60; heroes.forEach((h, i) => { h.s = cam.s + (SOLO ? 4 : 30) - i * 28; h.moving = 1; h.walk++; h.f = 1; }); { const n = MENU().length; if (menu >= n) menu = 0; if (n > 1 && (p1.uP || p1.dP)) { menu = (menu + (p1.dP ? 1 : n - 1)) % n; Snd.play('swap'); } if (SOLO && heroes[0].k != TEAM[menu]) heroes = [mkHero(TEAM[menu], cam.s)]; } if (ok && mt > 20) { two = !SOLO && menu == 1; Snd.play('start'); newGame(); } }
+  else if (mode == 'play') { if (st) { paused = true; Snd.suspend(); return; } if (cam.shake > 0) cam.shake--; if (shownT > 0) shownT--; if (banner && ++banner.t > (banner.short ? 60 : 160)) banner = null; if (stop > 0) { stop--; [p1, p2].forEach((p, i) => { const h = heroes[i ? ctl2 : ctl]; if (h && p.aP) h.buf = 9; }); } else tickPlay(p1, p2); }
   else if (mode == 'over') { heroes.forEach(h => updHero(h, I0)); if (mt > 50 && ok) retry(); else if (mt > 50 && p1.wP) toTitle(); }
   else if (mode == 'end') { if (mt > 230 && ok) toTitle(); }
   if (!stop) { fx.forEach(e => { e.t++; e.s += e.vs; e.a += e.va; e.va -= e.g; }); fx = fx.filter(e => e.t < e.life); }
 }
-function toTitle() { mode = 'title'; mt = 0; fade = 30; two = false; cam.s = 60; cam.h = 0; heroes = [mkHero('knight', 0), mkHero('archer', 0)]; foes = []; shots = []; items = []; fx = []; boss = null; fight = null; banner = null; Snd.music('title'); }
+function toTitle() { mode = 'title'; mt = 0; fade = 30; two = false; cam.s = 60; cam.h = 0; ctl = 0; ctl2 = -1; heroes = (SOLO ? [TEAM[menu]] : TEAM).map(k => mkHero(k, 0)); foes = []; shots = []; items = []; fx = []; boss = null; fight = null; banner = null; Snd.music('title'); }
 function draw() {
-  if (mode == 'title') drawTitle(); else if (mode == 'end') drawEnd(); else { drawWorld(); hud(); if (mode == 'over' && mt > 50) overlay('쓰러졌다…', ['점수가 0이 되고 이 층부터 다시', '교대: 처음 화면', '공격: 이어하기']); if (paused) overlay('일시정지', ['공격 버튼으로 계속']); }
+  if (mode == 'title') drawTitle(); else if (mode == 'end') drawEnd(); else { drawWorld(); hud(); if (mode == 'over' && mt > 50) overlay('쓰러졌다…', ['점수가 0이 되고 이 층부터 다시', SOLO ? '구르기: 처음 화면' : '교대: 처음 화면', '공격: 이어하기']); if (paused) overlay('일시정지', ['공격 버튼으로 계속']); }
   const v = fade < 0 ? -fade / 30 : fade / 30; if (v > 0) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (bay(x, y) < v) fb[y * W + x] = BLACK;
 }
 toTitle();
@@ -482,7 +523,7 @@ function halt() { for (const k in keys) keys[k] = 0; for (const k in touch) touc
 addEventListener('blur', halt); document.addEventListener('visibilitychange', () => { if (document.hidden) { halt(); Snd.suspend(); } else if (!paused) Snd.resume(); });
 const mb = document.getElementById('mute'); function mute() { mb.textContent = Snd.toggle() ? '소리 켜기' : '소리 끄기'; } mb.textContent = Snd.muted ? '소리 켜기' : '소리 끄기';
 mb.addEventListener('click', () => { Snd.init(); mute(); mb.blur(); }); document.getElementById('start').addEventListener('click', e => { Snd.init(); startP = 1; e.currentTarget.blur(); });
-cv.addEventListener('pointerdown', e => { Snd.init(); window.focus(); if (mode == 'title') { const r = cv.getBoundingClientRect(), y = (e.clientY - r.top) / r.height * H; if (y > 184 && y < 218) menu = y > 201 && !solo() ? 1 : 0; if (y > 184) startP = 1; } else if (paused || mode == 'over' || mode == 'end') startP = 1; });
+cv.addEventListener('pointerdown', e => { Snd.init(); window.focus(); if (mode == 'title') { const r = cv.getBoundingClientRect(), y = (e.clientY - r.top) / r.height * H; const y0 = SOLO ? 180 : 186, i = Math.floor((y - y0) / 15); if (i >= 0 && i < MENU().length) { menu = i; startP = 1; } } else if (paused || mode == 'over' || mode == 'end') startP = 1; });
 for (const b of document.querySelectorAll('[data-k]')) { const k = b.dataset.k, on = e => { e.preventDefault(); Snd.init(); touch[k] = latch['t' + k] = 1; b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch (_) { } }, off = () => { touch[k] = 0; b.classList.remove('on'); }; b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off); }
 const pad = document.getElementById('pad'); { const dirs = ['l', 'r', 'u', 'd'], set = e => { const r = pad.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const m = Math.hypot(x, y) > .18; touch.l = m && x < -.3 ? 1 : 0; touch.r = m && x > .3 ? 1 : 0; touch.u = m && y < -.42 ? 1 : 0; touch.d = m && y > .42 ? 1 : 0; pad.dataset.on = dirs.filter(k => touch[k]).join(''); }, clr = () => { dirs.forEach(k => touch[k] = 0); pad.dataset.on = ''; };
   pad.addEventListener('pointerdown', e => { e.preventDefault(); Snd.init(); try { pad.setPointerCapture(e.pointerId); } catch (_) { } set(e); }); pad.addEventListener('pointermove', e => { if (e.buttons || e.pointerType == 'touch') set(e); }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(t, clr); }
