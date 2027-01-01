@@ -109,7 +109,7 @@ const BLADES = {
 const bladeCache = {};
 function blade(kind, k) {
   k = (k % 16 + 16) % 16; const id = kind + k; if (bladeCache[id]) return bladeCache[id];
-  const b = BLADES[kind], R = 48, n = R * 2 + 1, d = new Uint8Array(n * n), [vx, vy] = DIR[k], L = Math.hypot(vx, vy), ux = vx / L, uy = -vy / L;
+  const b = BLADES[kind], R = Math.max(48, b.len + 12), n = R * 2 + 1, d = new Uint8Array(n * n), [vx, vy] = DIR[k], L = Math.hypot(vx, vy), ux = vx / L, uy = -vy / L;
   for (let y = -R; y <= R; y++) for (let x = -R; x <= R; x++) {
     const t = x * ux + y * uy; let w = -x * uy + y * ux; if (k > 4 && k < 13) w = -w; const a = Math.abs(w); let c = 0;
     if (b.gem && Math.hypot(t - b.len, w) < 2.6) c = w < 0 ? 'b' : 'E';

@@ -122,7 +122,7 @@ function burst(s, a, n, cs, v = 1.6) { for (let i = 0; i < n; i++) addFx({ k: 'd
 function say(s, a, txt, c = CI.D) { addFx({ k: 'txt', s, a, va: .4, life: 40, txt, c }); }
 function spawn(k, side, i = 0) { const d = FT[k], f = { k, d, s: cam.s + side * (196 + i * 26), a: k == 'bat' ? rnd(38, 56) : 0, va: 0, vs: 0, f: -side, st: 'walk', t: 0, hp: d.hp, cd: rnd(30, 90), flash: 0, walk: rnd(0, 40) | 0, ph: rnd(0, 6), tgt: null }; foes.push(f); return f; }
 function pots() { items = items.filter(i => i.k != 'pot'); for (let i = 0; i < ENC.length; i++) { const b = i ? ENC[i - 1].s : 0, m = (b + ENC[i].s) / 2; if (ENC[i].s >= cam.s) items.push({ k: 'pot', s: m - 40, a: 0, va: 0, c: pick(['apple', 'coin']) }, { k: 'pot', s: m + 60, a: 0, va: 0, c: i == ENC.length - 1 ? 'meat' : pick(['meat', 'potion', 'apple']) }); } }
-function newGame() { mode = 'play'; mt = 0; ctl = 0; ctl2 = two ? 1 : -1; score = 0; enc = 0; fight = null; credits = 0; playT = 0; rockI = 0; cam.s = 0; cam.h = 0; heroes = (SOLO ? [TEAM[menu]] : TEAM).map((k, i) => mkHero(k, -62 - i * 18)); foes = []; shots = []; fx = []; items = []; boss = null; pots(); goT = 150; fade = 30; nearGate = 0; banner = { t: 0, a: '제1막', b: '달을 찌르는 탑' }; Snd.music('climb'); }
+function newGame() { mode = 'play'; mt = 0; ctl = 0; ctl2 = two ? 1 : -1; score = 0; enc = 0; fight = null; credits = 0; playT = 0; rockI = 0; cam.s = 0; cam.h = 0; heroes = (SOLO ? [TEAM[sel]] : TEAM).map((k, i) => mkHero(k, -62 - i * 18)); foes = []; shots = []; fx = []; items = []; boss = null; pots(); goT = 150; fade = 30; nearGate = 0; banner = { t: 0, a: '제1막', b: '달을 찌르는 탑' }; Snd.music('climb'); }
 function retry() { credits++; score = 0; foes = []; shots = []; fx = []; boss = null; fight = null; heroes.forEach((h, i) => Object.assign(h, mkHero(h.k, cam.s - 20 - i * 24))); mode = 'play'; mt = 0; fade = 30; Snd.music('climb'); }
 
 /* ===== 전투 판정 ===== */
@@ -463,7 +463,7 @@ function hud() {
 }
 // 터치 기기에서 게임패드가 없으면 2P 입력 수단이 없으므로 1인 메뉴만 보인다
 const solo = () => matchMedia('(pointer:coarse)').matches && !(navigator.getGamepads && [...navigator.getGamepads()].some(Boolean));
-const MENU = () => SOLO ? ['기사', '궁수', '불꽃 술사'] : solo() ? ['1인 플레이'] : ['1인 플레이', '2인 협력'];
+const MENU = () => SOLO ? ['시작'] : solo() ? ['1인 플레이'] : ['1인 플레이', '2인 협력'];
 function drawTitle() {
   drawWorld(); const L = logo('나선의 탑'); spr(L, 128, 76); ctext(SOLO ? '홀로 오르는 길' : '기사와 궁수와 술사', 82, CI.O, 'B');
   MENU().forEach((s, i) => { const y = (SOLO ? 182 : 188) + i * 15; rect(80, y - 2, 96, 14, menu == i ? CI.R : BLACK); if (menu == i) rect(80, y - 2, 96, 1, CI.S); ctext(s, y, menu == i ? CI.D : CI.N, 'S', 0); if (menu == i && T & 16) text('▶', 84, y, CI.A, 'S', 0); });
@@ -487,7 +487,7 @@ function read(n) {
   const o = {}, K1 = c => keys[c] || latch[c], pads = navigator.getGamepads ? navigator.getGamepads() : [], p = pads && pads[n];
   for (const k in MAP1) { o[k] = (n ? MAP2 : MAP1)[k].some(K1) ? 1 : 0; if (!n) { if (touch[k] || latch['t' + k]) o[k] = 1; if (!two) { if (MAP2[k].some(K1) || (ALT[k] || []).some(K1)) o[k] = 1; } } }
   if (p) { const b = i => p.buttons[i] && p.buttons[i].pressed; if (b(14) || p.axes[0] < -.4) o.l = 1; if (b(15) || p.axes[0] > .4) o.r = 1; if (b(12) || p.axes[1] < -.5) o.u = 1; if (b(13) || p.axes[1] > .5) o.d = 1; if (b(2)) o.a = 1; if (b(0)) o.b = 1; if (b(3)) o.s = 1; if (b(1)) o.w = 1; }
-  const q = prev[n]; for (const k of ['a', 'b', 'd', 's', 'w', 'u']) o[k + 'P'] = o[k] && !q[k] ? 1 : 0; prev[n] = Object.assign({}, o); return o;
+  const q = prev[n]; for (const k of ['a', 'b', 'd', 's', 'w', 'u', 'l', 'r']) o[k + 'P'] = o[k] && !q[k] ? 1 : 0; prev[n] = Object.assign({}, o); return o;
 }
 let startP = 0;
 function tick() {
@@ -495,15 +495,16 @@ function tick() {
   Snd.tick(); const ok = p1.aP || p1.bP || st;
   if (paused) { if (st || p1.aP) { paused = false; Snd.resume(); } return; }
   mt++; if (fade > 0) fade--;
-  if (mode == 'title') { cam.s += .5; if (cam.s > 1500) cam.s = 60; heroes.forEach((h, i) => { h.s = cam.s + (SOLO ? 4 : 30) - i * 28; h.moving = 1; h.walk++; h.f = 1; }); { const n = MENU().length; if (menu >= n) menu = 0; if (n > 1 && (p1.uP || p1.dP)) { menu = (menu + (p1.dP ? 1 : n - 1)) % n; Snd.play('swap'); } if (SOLO && heroes[0].k != TEAM[menu]) heroes = [mkHero(TEAM[menu], cam.s)]; } if (ok && mt > 20) { two = !SOLO && menu == 1; Snd.play('start'); newGame(); } }
+  if (mode == 'title') { cam.s += .5; if (cam.s > 1500) cam.s = 60; heroes.forEach((h, i) => { h.s = cam.s + (SOLO ? 4 : 30) - i * 28; h.moving = 1; h.walk++; h.f = 1; }); { const n = MENU().length; if (menu >= n) menu = 0; if (n > 1 && (p1.uP || p1.dP)) { menu = (menu + (p1.dP ? 1 : n - 1)) % n; Snd.play('swap'); } } if (ok && mt > 20) { two = !SOLO && menu == 1; Snd.play('start'); if (SOLO) enterSelect(); else newGame(); } }
+  else if (mode == 'select') tickSelect(p1, p1.aP || st);
   else if (mode == 'play') { if (st) { paused = true; Snd.suspend(); return; } if (cam.shake > 0) cam.shake--; if (shownT > 0) shownT--; if (banner && ++banner.t > (banner.short ? 60 : 160)) banner = null; if (stop > 0) { stop--; [p1, p2].forEach((p, i) => { const h = heroes[i ? ctl2 : ctl]; if (h && p.aP) h.buf = 9; }); } else tickPlay(p1, p2); }
   else if (mode == 'over') { heroes.forEach(h => updHero(h, I0)); if (mt > 50 && ok) retry(); else if (mt > 50 && p1.wP) toTitle(); }
   else if (mode == 'end') { if (mt > 230 && ok) toTitle(); }
   if (!stop) { fx.forEach(e => { e.t++; e.s += e.vs; e.a += e.va; e.va -= e.g; }); fx = fx.filter(e => e.t < e.life); }
 }
-function toTitle() { mode = 'title'; mt = 0; fade = 30; two = false; cam.s = 60; cam.h = 0; ctl = 0; ctl2 = -1; heroes = (SOLO ? [TEAM[menu]] : TEAM).map(k => mkHero(k, 0)); foes = []; shots = []; items = []; fx = []; boss = null; fight = null; banner = null; Snd.music('title'); }
+function toTitle() { mode = 'title'; mt = 0; fade = 30; two = false; cam.s = 60; cam.h = 0; ctl = 0; ctl2 = -1; heroes = (SOLO ? [TEAM[sel]] : TEAM).map(k => mkHero(k, 0)); foes = []; shots = []; items = []; fx = []; boss = null; fight = null; banner = null; Snd.music('title'); }
 function draw() {
-  if (mode == 'title') drawTitle(); else if (mode == 'end') drawEnd(); else { drawWorld(); hud(); if (mode == 'over' && mt > 50) overlay('쓰러졌다…', ['점수가 0이 되고 이 층부터 다시', SOLO ? '구르기: 처음 화면' : '교대: 처음 화면', '공격: 이어하기']); if (paused) overlay('일시정지', ['공격 버튼으로 계속']); }
+  if (mode == 'title') drawTitle(); else if (mode == 'select') drawSelect(); else if (mode == 'end') drawEnd(); else { drawWorld(); hud(); if (mode == 'over' && mt > 50) overlay('쓰러졌다…', ['점수가 0이 되고 이 층부터 다시', SOLO ? '구르기: 처음 화면' : '교대: 처음 화면', '공격: 이어하기']); if (paused) overlay('일시정지', ['공격 버튼으로 계속']); }
   const v = fade < 0 ? -fade / 30 : fade / 30; if (v > 0) for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (bay(x, y) < v) fb[y * W + x] = BLACK;
 }
 toTitle();
@@ -523,7 +524,7 @@ function halt() { for (const k in keys) keys[k] = 0; for (const k in touch) touc
 addEventListener('blur', halt); document.addEventListener('visibilitychange', () => { if (document.hidden) { halt(); Snd.suspend(); } else if (!paused) Snd.resume(); });
 const mb = document.getElementById('mute'); function mute() { mb.textContent = Snd.toggle() ? '소리 켜기' : '소리 끄기'; } mb.textContent = Snd.muted ? '소리 켜기' : '소리 끄기';
 mb.addEventListener('click', () => { Snd.init(); mute(); mb.blur(); }); document.getElementById('start').addEventListener('click', e => { Snd.init(); startP = 1; e.currentTarget.blur(); });
-cv.addEventListener('pointerdown', e => { Snd.init(); window.focus(); if (mode == 'title') { const r = cv.getBoundingClientRect(), y = (e.clientY - r.top) / r.height * H; const y0 = SOLO ? 180 : 186, i = Math.floor((y - y0) / 15); if (i >= 0 && i < MENU().length) { menu = i; startP = 1; } } else if (paused || mode == 'over' || mode == 'end') startP = 1; });
+cv.addEventListener('pointerdown', e => { Snd.init(); window.focus(); if (mode == 'title') { const r = cv.getBoundingClientRect(), y = (e.clientY - r.top) / r.height * H; const y0 = SOLO ? 180 : 186, i = Math.floor((y - y0) / 15); if (i >= 0 && i < MENU().length) { menu = i; startP = 1; } } else if (mode == 'select') { const r = cv.getBoundingClientRect(); tapSelect((e.clientX - r.left) / r.width * W, (e.clientY - r.top) / r.height * H); } else if (paused || mode == 'over' || mode == 'end') startP = 1; });
 for (const b of document.querySelectorAll('[data-k]')) { const k = b.dataset.k, on = e => { e.preventDefault(); Snd.init(); touch[k] = latch['t' + k] = 1; b.classList.add('on'); try { b.setPointerCapture(e.pointerId); } catch (_) { } }, off = () => { touch[k] = 0; b.classList.remove('on'); }; b.addEventListener('pointerdown', on); b.addEventListener('pointerup', off); b.addEventListener('pointercancel', off); b.addEventListener('lostpointercapture', off); }
 const pad = document.getElementById('pad'); { const dirs = ['l', 'r', 'u', 'd'], set = e => { const r = pad.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 2 - 1, y = (e.clientY - r.top) / r.height * 2 - 1; const m = Math.hypot(x, y) > .18; touch.l = m && x < -.3 ? 1 : 0; touch.r = m && x > .3 ? 1 : 0; touch.u = m && y < -.42 ? 1 : 0; touch.d = m && y > .42 ? 1 : 0; pad.dataset.on = dirs.filter(k => touch[k]).join(''); }, clr = () => { dirs.forEach(k => touch[k] = 0); pad.dataset.on = ''; };
   pad.addEventListener('pointerdown', e => { e.preventDefault(); Snd.init(); try { pad.setPointerCapture(e.pointerId); } catch (_) { } set(e); }); pad.addEventListener('pointermove', e => { if (e.buttons || e.pointerType == 'touch') set(e); }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(t, clr); }

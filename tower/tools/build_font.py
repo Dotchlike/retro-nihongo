@@ -4,7 +4,7 @@
 import json, pathlib, sys
 root = pathlib.Path(__file__).resolve().parent.parent
 dist = pathlib.Path(sys.argv[1])
-need = set(map(chr, range(32, 127))) | {c for f in ('game.js', 'art.js') for c in (root / f).read_text('utf8') if '가' <= c <= '힣' or c in '▶◀▲▼♥…·×'}
+need = set(map(chr, range(32, 127))) | {c for f in ('game.js', 'art.js', 'select.js') for c in (root / f).read_text('utf8') if '가' <= c <= '힣' or c in '▶◀▲▼♥…·×'}
 
 def bdf(path):
     out, asc = {}, 0
