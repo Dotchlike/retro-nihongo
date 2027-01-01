@@ -193,9 +193,11 @@ function updHero(h, i) {
   else if (h.st == 'cast') {
     const d = (i.r ? 1 : 0) - (i.l ? 1 : 0); h.up = i.u; if (d) { h.f = d; if (!ground) h.s += d; }
     if (i.a || h.t < 11) { h.chg = h.t; if (h.t == 46) Snd.play('charge'); }
-    else { const big = h.chg >= 46, u = h.up ? .707 : 0, v = big ? 2.5 : 3.1; shots.push({ k: big ? 'orb' : 'bolt', own: h, s: h.s + h.f * 11, a: h.a + (big ? 11 : 8) + (u ? 5 : 0), vs: h.f * v * (u || 1), va: u * v, dmg: big ? 11 : 3, boom: big ? 27 : 9, life: big ? 62 : 32, hits: new Set() }); Snd.play('fire'); h.st = 'casted'; h.t = 0; }
+    else { const big = h.chg >= 46, u = h.up ? .707 : 0, v = big ? 2.5 : 3.1; let aim = null;
+      if (u) { const t = nearest(h.s, targets().filter(f => f.a > 14 && Math.abs(f.s - h.s) < 110)); if (t) { const dx = t.s - h.s, dy = t.a + t.d.h / 2 - h.a - 18, n = Math.hypot(dx, dy) || 1; if (Math.abs(dx) > 3) h.f = sgn(dx); aim = { s: h.s, a: h.a + 18, up: 1, vs: dx / n * v || .01, va: dy / n * v }; } } // ↑: 떠 있는 적을 바로 겨눈다
+      shots.push(Object.assign({ k: big ? 'orb' : 'bolt', own: h, s: h.s + h.f * 11, a: h.a + (big ? 11 : 8) + (u ? 5 : 0), vs: h.f * v * (u || 1), va: u * v, dmg: big ? 11 : 3, boom: big ? 27 : 9, life: big ? 62 : 36, hits: new Set() }, aim)); Snd.play('fire'); h.st = 'casted'; h.t = 0; }
   } else if (h.st == 'casted') { if (h.t > (h.chg >= 46 ? 18 : 10)) h.st = 'walk'; }
-  else if (h.st == 'burst') { if (h.t > 5 && h.t < 16) area(h, h.s - 32, h.s + 32, h.a - 6, h.a + 24, 3, { both: 1, heavy: 1 }); if (h.t > 36) h.st = 'walk'; }
+  else if (h.st == 'burst') { if (h.t > 5 && h.t < 16) area(h, h.s - 32, h.s + 32, h.a - 6, h.a + 50, 3, { both: 1, heavy: 1 }); if (h.t > 36) h.st = 'walk'; }
   else if (h.st == 'kick') { if (h.t > 4 && h.t < 11) area(h, h.f > 0 ? h.s - 4 : h.s - 24, h.f > 0 ? h.s + 24 : h.s + 4, h.a - 6, h.a + 18, 2.5, { heavy: 1 }); if (h.t > 22) h.st = 'walk'; }
   else if (h.st == 'guard') { if (i.l) h.f = -1; if (i.r) h.f = 1; if (!i.d) h.st = 'walk'; if (h.buf) { h.buf = 0; h.st = 'atk'; h.combo = 1; h.t = 0; h.hits = new Set(); Snd.play('swing'); } }
   else if (h.st == 'roll') { h.vs *= .97; if (h.t > 20) h.st = 'walk'; }
@@ -224,7 +226,7 @@ function aiInput(h, lead) {
     if (h.sp >= 50 && l.filter(q => Math.abs(q.s - h.s) < 44 && q.a < 20).length > 2) { i.sP = 1; return i; }
     if (ad > 30) go(d); else if (h.f != sgn(d) && h.st == 'walk') go(d); else if (t.a < 40 && m.t % 20 == 0 && m.t % 190 < 110) i.aP = i.a = 1;
   } else if (h.k == 'pyro') {
-    if (h.st == 'cast') { i.u = t.a > 24 && ad < 60; if (h.t < (m.hold || 11)) i.a = 1; return i; }
+    if (h.st == 'cast') { i.u = t.a > 14; if (h.t < (m.hold || 11)) i.a = 1; return i; }
     if (danger && ad < 34 && m.t % 50 < 20) { i.dP = 1; return i; }
     if (h.sp >= 50 && (l.length > 3 || boss && m.t % 300 == 0)) { i.sP = 1; return i; }
     const room = Math.abs(h.s - sgn(d) * 20 - cam.s) < 96; if (ad < 34 && room && m.t % 90 < 45) go(-d); else if (ad > 82) go(d); else if (h.f != sgn(d)) go(d); else if (m.t % 52 == 0) { i.aP = i.a = 1; m.hold = ad > 44 && Math.random() < .4 ? 52 : 11; }
@@ -314,6 +316,10 @@ function updShot(q) {
   if (q.wait > 0) { q.wait--; if (!q.wait) q.va = -3.4; return; }
   q.s += q.vs; q.a += q.va; if (--q.life < 0) q.dead = 1;
   if (!q.bad && q.boom) {
+    if (q.k != 'meteor') { // 술사의 불은 앞쪽 가까운 적의 높이로 휘어 날아간다
+      const t = nearest(q.s, targets().filter(f => (f.s - q.s) * q.vs > 0 && Math.abs(f.s - q.s) < 100 && (!q.up || f.a > 14)));
+      if (t) { const want = (t.a + t.d.h / 2 - q.a) / Math.max(3, Math.abs(t.s - q.s) / Math.abs(q.vs)); q.va = clamp(q.va + clamp(want - q.va, -.4, .4), -2.8, 2.8); }
+    }
     if (q.k == 'meteor' ? q.a <= 3 : q.a < 1 || q.life < 1 || targets().some(f => Math.abs(f.s - q.s) < f.d.w + 5 && q.a > f.a - 5 && q.a < f.a + f.d.h + 4) || boss && boss.hittable() && boss.boxes().some(b => Math.hypot(b.s - q.s, b.a - q.a) < b.r + 3) || items.some(i => i.k == 'pot' && Math.abs(i.s - q.s) < 8 && q.a < 13) || shots.some(e => e.bad && !e.dead && (e.k == 'fire' || e.k == 'rock') && Math.abs(e.s - q.s) < 10 && Math.abs(e.a + 3 - q.a) < 10)) boom(q);
     if (q.k != 'bolt') addFx({ k: 'dot', s: q.s - q.vs * 3 + rnd(-4, 4), a: q.a + rnd(-4, 6), va: .3, life: 14, c: pick([CI.S, CI.Q, CI.T]) }); return;
   }
@@ -401,7 +407,7 @@ function drawPyro(h, img, x, y, f, o) {
   const m = HERO.pyro, t = h.t, wisp = (X, Y, n) => spr(PROP.wisp[((T / 6 | 0) + n) % 3], X, Y);
   if (h.st == 'cast') { const r = Math.min(9, 1 + (t >> 2) - (t >> 4)), full = t >= 46; o.hx = -1; o.legs = [[-1, 0], [0, 0]]; body(m, img, x, y, f, o); if (t > 14) fireball(x, y - 21 - r, full && T & 4 ? 10 : r); else spr(PROP.wisp[T >> 1 & 1], x + f * 8, y - 5); return; }
   if (h.st == 'casted') { o.hx = 2; o.hy = 1; o.legs = [[-1, 0], [1, 0]]; body(m, img, x, y, f, o); rect(f > 0 ? x + 6 : x - 9, y - 6, 3, 2, CI.X); rect(f > 0 ? x + 9 : x - 11, y - 6, 2, 2, CI.I); return; }
-  if (h.st == 'burst') { const r = t < 6 ? 0 : Math.min(32, (t - 5) * 4); o.hy = t < 6 ? 1 : 0; o.bob = t > 5 && t < 20 ? 1 : 0; const fl = z => { if (r && t < 24) for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, s = Math.sin(a); if (s > 0 == z && (t < 18 || i & 1)) spr(PROP.flame[(T >> 2) + i & 1], x + Math.round(Math.cos(a) * r), y + Math.round(s * r * .22)); } }; fl(false); body(m, img, x, y, f, o); fl(true); return; }
+  if (h.st == 'burst') { const r = t < 6 ? 0 : Math.min(32, (t - 5) * 4); o.hy = t < 6 ? 1 : 0; o.bob = t > 5 && t < 20 ? 1 : 0; const fl = z => { if (r && t < 24) for (let i = 0; i < 12; i++) { const a = i / 12 * TAU, s = Math.sin(a); if (s > 0 == z && (t < 18 || i & 1)) spr(PROP.flame[(T >> 2) + i & 1], x + Math.round(Math.cos(a) * r), y + Math.round(s * r * .22)); } if (z && r && t < 20) for (let i = 0; i < 5; i++) spr(PROP.flame[(T >> 2) + i & 1], x + [-9, 9, -4, 5, 0][i], y - 14 - Math.round(r * .3) - i * 5); }; fl(false); body(m, img, x, y, f, o); fl(true); return; }
   if (h.st == 'special') { o.bob = 2 + (t >> 3 & 1); o.legs = AIR; o.hy = -1; for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + t * .12; if (Math.sin(a) < 0) wisp(x + Math.round(Math.cos(a) * 17), y - 6 + Math.round(Math.sin(a) * 5), i); } body(m, img, x, y, f, o); for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + t * .12; if (Math.sin(a) >= 0) wisp(x + Math.round(Math.cos(a) * 17), y - 6 + Math.round(Math.sin(a) * 5), i); } return; }
   body(m, img, x, y, f, o); if (h.st != 'hurt') { wisp(x - 11, y - 5 - o.bob, 0); wisp(x + 10, y - 5 - o.bob, 2); }
 }
